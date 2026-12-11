@@ -1,0 +1,27 @@
+# 本地提交门禁：与 CI 同源的 ruff 检查 + 通用卫生 + 提交信息规范。
+# rev 必须与 requirements-dev.txt 中对应工具版本保持一致。
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml
+      - id: end-of-file-fixer
+        exclude: ^(templates|static)/
+      - id: trailing-whitespace
+        exclude: ^(templates|static)/|companlist\.txt$
+      - id: mixed-line-ending
+        args: [--fix=lf]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7 # 与 requirements-dev.txt 的 ruff 版本同步
+    hooks:
+      - id: ruff
+        args: [--fix, --exit-non-zero-on-fix]
+      - id: ruff-format
+
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    rev: v4.5.0
+    hooks:
+      - id: conventional-pre-commit
+        stages: [commit-msg]
+        args: [feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert]
