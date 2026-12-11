@@ -1,5 +1,8 @@
 # LLM Gateway
 
+[![CI](https://github.com/StarggleLove/starggle-api/actions/workflows/ci.yml/badge.svg)](https://github.com/StarggleLove/starggle-api/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/StarggleLove/starggle-api/actions/workflows/codeql.yml/badge.svg)](https://github.com/StarggleLove/starggle-api/actions/workflows/codeql.yml)
+
 一个轻量的多厂商大模型统一接入网关：用 OpenAI 兼容协议对接多家模型服务，
 在管理台统一维护提供商、模型、集群与请求参数，并记录调用用量。
 
@@ -190,6 +193,56 @@ Chatbox 风格客户端，直接调用网关的 `/v1/chat/completions`：
 
 每个集群可选 `round_robin`（默认）、`cost_first`、`latency_first`；缺价格或延迟数据时退回轮询。
 
+## 开发规范
+
+所有质量门禁在 **PR 前（本地）/ PR 中（CI）/ PR 后（安全扫描与依赖更新）** 三个环节生效。
+
+### 环境搭建
+
+```bash
+python -m venv .venv
+source .venv/Scripts/activate    # Windows (Git Bash)；Linux/macOS 用 .venv/bin/activate
+pip install -r requirements-dev.txt
+pre-commit install               # 提交时自动跑格式化、lint 与提交信息校验
+```
+
+### 常用命令
+
+| 命令 | 作用 |
+|---|---|
+| `ruff check --fix .` | Lint 检查并自动修复 |
+| `ruff format .` | 代码格式化（CI 以 `--check` 模式校验） |
+| `pytest` | 运行测试 + 覆盖率（门禁值见 `pyproject.toml` 的 `fail_under`） |
+| `pytest --no-cov -k test_rbac` | 跳过覆盖率、按名筛选，快速调试 |
+| `mypy app` | 类型检查（宽松配置，见 `pyproject.toml`） |
+| `pre-commit run --all-files` | 本地一次性运行全部提交钩子 |
+
+### 提交规范
+
+提交信息遵循 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/)，
+本地 hook 会在 `git commit` 时校验（`--no-verify` 可跳过，但 PR 检查清单仍会要求）：
+
+```text
+feat: add admin RBAC roles and permission checks
+test: cover admin RBAC permissions
+```
+
+类型：`feat` / `fix` / `docs` / `style` / `refactor` / `perf` / `test` / `build` / `ci` / `chore` / `revert`。
+
+### 测试与覆盖率
+
+- 测试位于 `tests_business/`，基于进程内 ASGI 客户端 + 独立 SQLite，**不依赖 MySQL 与外部服务**
+- 覆盖率门禁当前为 **45%**（分支覆盖口径）；新增功能应附带测试，并推动 `fail_under` 逐步上调
+- 推送 PR 后 CI 运行三个并行检查：`lint`（ruff）、`typecheck`（mypy）、`test`（pytest + 覆盖率门禁），全部通过才可合并
+
+### PR 后保障
+
+- **CodeQL**：每周 + 合入 main 时做安全扫描（`security-extended` 规则集）
+- **Dependabot**：每周检查 pip 依赖与 GitHub Actions 版本更新
+
+> 分支保护为仓库手工配置（clone 不携带）：Settings → Branches → main →
+> 要求 PR、要求 `lint` / `typecheck` / `test` / `CodeQL` 状态检查通过、要求分支最新。
+
 ## 项目结构
 
 ```
@@ -200,10 +253,14 @@ app/
   models/              提供商、模型、用量、项目、Token、健康、路由 ORM
   services/            模型选择/路由、用量统计、项目管理、渠道健康
   utils/               JWT、雪花 ID、统一响应、OpenAI 错误格式
+tests_business/        集成测试（独立 SQLite，不依赖 MySQL）
 templates/model_manage.html   管理台（含用户 / 订单分区）
 templates/chat.html           内置聊天页
 static/chat/                  聊天页 CSS / JS
 main.py                       FastAPI 入口
+pyproject.toml                ruff / pytest / coverage / mypy 配置
+.pre-commit-config.yaml       提交钩子（格式化、lint、提交信息规范）
+.github/workflows/            CI、CodeQL、Dependabot
 ```
 
 ## License
