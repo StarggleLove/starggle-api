@@ -222,7 +222,7 @@ async def record_token_usage(
         total_tokens=total_tokens,
         prompt_cache_hit_tokens=int(usage.get("prompt_cache_hit_tokens") or 0),
         prompt_cache_miss_tokens=int(usage.get("prompt_cache_miss_tokens") or 0),
-        estimated_cost=cost_value,
+        estimated_cost=cost_value,  # type: ignore[arg-type]  # Numeric 列插件推断为 _N TypeVar
         cost_currency=cost_currency,
         cost_source=cost_source,
         record_date=date.today(),

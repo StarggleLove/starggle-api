@@ -83,6 +83,8 @@ exclude_also = [
 
 # ---- mypy（宽松配置，CI 阻塞）----
 [tool.mypy]
+# SQLAlchemy 插件让经典式声明模型获得真实列类型（NOT NULL 列配合 Mapped[] 注解）
+plugins = ["sqlalchemy.ext.mypy.plugin", "pydantic.mypy"]
 python_version = "3.11"
 files = ["app"]            # 检查整个包：新增模块自动纳入，文件清单会腐化
 follow_imports = "silent"  # 跟随导入做类型流分析，但被跟随模块的错误不计入报告
@@ -91,21 +93,3 @@ check_untyped_defs = true  # 对未注解函数体也做检查，不强制补全
 disallow_untyped_defs = false
 warn_redundant_casts = true
 warn_unused_ignores = true
-
-[[tool.mypy.overrides]]
-# 经典式 SQLAlchemy 2.0 声明模型：mypy 将 Column 属性推断为 Column[T]，
-# 对 model.field 的常规读写会大量误报，仅对模型层关闭这些错误码
-module = "app.models.*"
-disable_error_code = [
-    "assignment",
-    "attr-defined",
-    "operator",
-    "index",
-    "arg-type",
-    "union-attr",
-    "call-arg",
-]
-
-[[tool.mypy.overrides]]
-module = ["propmt", "propmt_fix"]
-ignore_errors = true

@@ -5,6 +5,7 @@
 """
 
 from sqlalchemy import TIMESTAMP, BigInteger, Column, Date, DateTime, Integer, String, func
+from sqlalchemy.orm import Mapped
 
 from app.config.database import Base
 
@@ -12,14 +13,16 @@ from app.config.database import Base
 class ChannelHealthInfo(Base):
     __tablename__ = "channel_health_info"
 
-    model_id = Column(String(64), primary_key=True, nullable=False, comment="模型ID（ai_model_id）")
+    model_id: Mapped[str] = Column(String(64), primary_key=True, nullable=False, comment="模型ID（ai_model_id）")
     stat_date = Column(Date, nullable=True, comment="统计日期")
-    success_count = Column(Integer, nullable=False, server_default="0", comment="今日成功次数")
-    failure_count = Column(Integer, nullable=False, server_default="0", comment="今日失败次数")
-    latency_sum_ms = Column(BigInteger, nullable=False, server_default="0", comment="今日延迟总和（流式为TTFB）")
-    consecutive_failures = Column(Integer, nullable=False, server_default="0", comment="连续失败次数")
-    consecutive_successes = Column(Integer, nullable=False, server_default="0", comment="连续成功次数")
-    state = Column(
+    success_count: Mapped[int] = Column(Integer, nullable=False, server_default="0", comment="今日成功次数")
+    failure_count: Mapped[int] = Column(Integer, nullable=False, server_default="0", comment="今日失败次数")
+    latency_sum_ms: Mapped[int] = Column(
+        BigInteger, nullable=False, server_default="0", comment="今日延迟总和（流式为TTFB）"
+    )
+    consecutive_failures: Mapped[int] = Column(Integer, nullable=False, server_default="0", comment="连续失败次数")
+    consecutive_successes: Mapped[int] = Column(Integer, nullable=False, server_default="0", comment="连续成功次数")
+    state: Mapped[str] = Column(
         String(16), nullable=False, server_default="closed", index=True, comment="状态：closed/open/half_open"
     )
     cooldown_until = Column(DateTime, nullable=True, comment="冷却结束时间")

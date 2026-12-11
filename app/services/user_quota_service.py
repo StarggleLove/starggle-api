@@ -164,7 +164,10 @@ async def _load_month_rows(
             )
         )
     ).all()
-    return today, list(rows)
+    return today, [
+        (row_user_id, quota_date, call_count, total_tokens)
+        for row_user_id, quota_date, call_count, total_tokens in rows
+    ]
 
 
 def _aggregate(user_id: str, rows: list, today: date) -> UserUsageSnapshot:

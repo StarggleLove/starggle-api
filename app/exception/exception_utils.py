@@ -66,7 +66,7 @@ def get_exception_summary(exc: Exception) -> dict:
     exc_type = exc.__class__.__name__
     exc_tb = exc.__traceback__
 
-    summary = {
+    summary: dict[str, str | int | None] = {
         "exception_type": exc_type,
         "exception_message": str(exc),
         "timestamp": datetime.now().isoformat(),

@@ -7,6 +7,7 @@
 
 import logging
 from datetime import date, timedelta
+from typing import Any
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,7 +28,7 @@ def _range_start(days: int) -> date:
     return date.today() - timedelta(days=days - 1)
 
 
-_GROUP_DIMENSIONS = {
+_GROUP_DIMENSIONS: dict[str, tuple[Any, str]] = {
     "project": (UserTokenInfo.project_id, "projectId"),
     "feature_code": (UserTokenInfo.feature_code, "featureCode"),
     "model": (UserTokenInfo.model, "model"),
@@ -70,18 +71,20 @@ async def get_usage_overview(
         )
     ).all()
 
-    quota_rows = []
+    quota_rows: list = []
     if not project_id:
-        quota_rows = (
-            await db.execute(
-                select(
-                    UserDailyQuota.quota_date,
-                    func.coalesce(func.sum(UserDailyQuota.call_count), 0),
+        quota_rows = list(
+            (
+                await db.execute(
+                    select(
+                        UserDailyQuota.quota_date,
+                        func.coalesce(func.sum(UserDailyQuota.call_count), 0),
+                    )
+                    .where(UserDailyQuota.quota_date >= start)
+                    .group_by(UserDailyQuota.quota_date)
                 )
-                .where(UserDailyQuota.quota_date >= start)
-                .group_by(UserDailyQuota.quota_date)
-            )
-        ).all()
+            ).all()
+        )
 
     user_count = (
         await db.execute(select(func.count(func.distinct(UserTokenInfo.user_id))).where(*base_conditions))
@@ -205,7 +208,7 @@ async def get_usage_overview(
         "promptTokens": sum(d["promptTokens"] for d in daily),
         "completionTokens": sum(d["completionTokens"] for d in daily),
         "totalTokens": total_tokens,
-        "cacheHitTokens": sum(t.get("cacheHitTokens", 0) for t in token_map.values()),
+        "cacheHitTokens": sum(t.get("cacheHitTokens") or 0 for t in token_map.values()),
         "cost": sum(daily_costs) if daily_costs else None,
     }
 

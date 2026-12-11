@@ -268,8 +268,9 @@ async def create_project(db: AsyncSession, data) -> ProjectInfo:
         monthly_call_limit=data.monthly_call_limit,
         daily_token_limit=data.daily_token_limit,
         monthly_token_limit=data.monthly_token_limit,
-        daily_cost_limit=_to_decimal(data.daily_cost_limit),
-        monthly_cost_limit=_to_decimal(data.monthly_cost_limit),
+        # Numeric 列经 SQLAlchemy mypy 插件推断为 _N TypeVar，无法与具体 Decimal 统一
+        daily_cost_limit=_to_decimal(data.daily_cost_limit),  # type: ignore[arg-type]
+        monthly_cost_limit=_to_decimal(data.monthly_cost_limit),  # type: ignore[arg-type]
         cost_currency=data.cost_currency or "USD",
         remarks=data.remarks,
     )
@@ -587,7 +588,7 @@ async def increment_project_usage(
                     usage_date=today,
                     call_count=calls,
                     total_tokens=tokens,
-                    cost_amount=cost_value,
+                    cost_amount=cost_value,  # type: ignore[arg-type]  # Numeric 列插件推断为 _N TypeVar
                 )
             )
         await db.commit()

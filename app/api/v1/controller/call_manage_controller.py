@@ -693,7 +693,8 @@ def _apply_thinking_params(body: dict, model_name: str, com_url: str, enabled: b
         # **但 GLM/MiniMax 例外**：它有强制思考型号（关不掉，发 enabled=false 会被静默忽略并让模型
         # 按默认 max 跑）与独立强度档，故先过一遍 _glm_thinking_plan——否则同一个静默 max
         # 故障只是从智谱直连搬到了 OpenRouter 路由上（2026-10-02 两仓同修的教训）。
-        prev_reasoning = body.get("reasoning") if isinstance(body.get("reasoning"), dict) else {}
+        raw_reasoning = body.get("reasoning")
+        prev_reasoning: dict = raw_reasoning if isinstance(raw_reasoning, dict) else {}
         prev_effort = prev_reasoning.get("effort")
         glm_plan = _glm_thinking_plan(name, enabled)
         if glm_plan is None:

@@ -4,6 +4,7 @@
 """
 
 from sqlalchemy import TIMESTAMP, Column, DateTime, String, Text, UniqueConstraint, func
+from sqlalchemy.orm import Mapped
 
 from app.config.database import Base
 
@@ -12,8 +13,8 @@ class ProjectTokenInfo(Base):
     __tablename__ = "project_token_info"
     __table_args__ = (UniqueConstraint("project_id", "name", name="uq_project_token_name"),)
 
-    token_id = Column(String(64), primary_key=True, nullable=False, comment="Token ID（雪花ID）")
-    project_id = Column(String(64), nullable=False, index=True, comment="所属项目ID")
+    token_id: Mapped[str] = Column(String(64), primary_key=True, nullable=False, comment="Token ID（雪花ID）")
+    project_id: Mapped[str] = Column(String(64), nullable=False, index=True, comment="所属项目ID")
     name = Column(String(128), nullable=False, comment="Token 名称，如 web-prod")
     token_hash = Column(String(64), nullable=False, unique=True, comment="Token SHA-256 哈希")
     token_prefix = Column(String(20), nullable=False, comment="展示用前缀")

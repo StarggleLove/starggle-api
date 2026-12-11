@@ -1,6 +1,7 @@
 """用户 Token 消耗记录表（每次 LLM 调用一行明细）"""
 
 from sqlalchemy import TIMESTAMP, Column, Date, Integer, Numeric, String, func
+from sqlalchemy.orm import Mapped
 
 from app.config.database import Base
 
@@ -9,7 +10,7 @@ class UserTokenInfo(Base):
     __tablename__ = "user_token_info"
 
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
-    user_id = Column(String(64), nullable=False, index=True, comment="用户ID")
+    user_id: Mapped[str] = Column(String(64), nullable=False, index=True, comment="用户ID")
     # 项目归属：使用 sk-gw Token 调用时必填；匿名调用为空
     project_id = Column(String(64), nullable=True, index=True, comment="项目ID")
     token_id = Column(String(64), nullable=True, index=True, comment="项目Token ID")

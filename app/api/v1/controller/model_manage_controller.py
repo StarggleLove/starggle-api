@@ -30,7 +30,7 @@ _companlist_path = Path(__file__).parent.parent.parent.parent.parent / "companli
 
 def _read_companies() -> list[dict]:
     """读取厂家列表文件"""
-    companies = []
+    companies: list[dict] = []
     if not _companlist_path.exists():
         return companies
     with open(_companlist_path, encoding="utf-8") as f:
@@ -67,7 +67,7 @@ async def search_company(name: str = ""):
     if not name or len(name) < 2:
         return ResponseFactory.ok(data={"matches": companies}, message="查询成功")
 
-    scored = []
+    scored: list[tuple[dict, float]] = []
     for c in companies:
         # 综合名称和域名进行匹配
         name_score = _fuzzy_match(name, c["name"])
@@ -76,10 +76,10 @@ async def search_company(name: str = ""):
         bonus = 0.2 if name.lower() in c["name"].lower() or name.lower() in c["domain"].lower() else 0
         score = max(name_score, domain_score) + bonus
         if score >= 0.4:
-            scored.append({"company": c, "score": round(min(score, 1.0), 2)})
+            scored.append((c, round(min(score, 1.0), 2)))
 
-    scored.sort(key=lambda x: x["score"], reverse=True)
-    matches = [s["company"] for s in scored[:5]]  # 最多返回5条
+    scored.sort(key=lambda x: x[1], reverse=True)
+    matches = [s[0] for s in scored[:5]]  # 最多返回5条
     return ResponseFactory.ok(data={"matches": matches}, message="查询成功")
 
 
@@ -145,7 +145,7 @@ async def list_providers(
     providers = await llm_provider_service.list_providers(db, keyword)
     counts = await llm_provider_service.get_model_counts(db)
     reveal = _reveal_secret(identity)
-    data = [_provider_row(p, counts.get(p.provider_id, 0), reveal) for p in providers]
+    data = [_provider_row(p, counts.get(p.provider_id or "", 0), reveal) for p in providers]
     return ResponseFactory.ok(data={"list": data, "total": len(data)}, message="查询成功")
 
 

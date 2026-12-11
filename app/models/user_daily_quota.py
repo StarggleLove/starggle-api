@@ -5,7 +5,10 @@
 - 两表独立写入，任一方失败不影响 LLM 响应返回。
 """
 
+from datetime import date
+
 from sqlalchemy import TIMESTAMP, BigInteger, Column, Date, Integer, String, UniqueConstraint, func
+from sqlalchemy.orm import Mapped
 
 from app.config.database import Base
 
@@ -14,10 +17,12 @@ class UserDailyQuota(Base):
     __tablename__ = "user_daily_quota"
 
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
-    user_id = Column(String(64), nullable=False, comment="用户ID")
-    quota_date = Column(Date, nullable=False, comment="计数日期（按天归零）")
-    call_count = Column(Integer, nullable=False, server_default="0", comment="当日 LLM 调用次数")
-    total_tokens = Column(BigInteger, nullable=False, server_default="0", comment="当日token总数（配额口径）")
+    user_id: Mapped[str] = Column(String(64), nullable=False, comment="用户ID")
+    quota_date: Mapped[date] = Column(Date, nullable=False, comment="计数日期（按天归零）")
+    call_count: Mapped[int] = Column(Integer, nullable=False, server_default="0", comment="当日 LLM 调用次数")
+    total_tokens: Mapped[int] = Column(
+        BigInteger, nullable=False, server_default="0", comment="当日token总数（配额口径）"
+    )
     updated_at = Column(
         TIMESTAMP, server_default=func.current_timestamp(), onupdate=func.current_timestamp(), comment="更新时间"
     )

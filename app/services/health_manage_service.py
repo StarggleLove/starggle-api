@@ -24,14 +24,12 @@ logger = logging.getLogger(__name__)
 VALID_ASYNC_TYPES = tuple(f"async{i}" for i in range(1, 10))
 VALID_STRATEGIES = ("round_robin", "cost_first", "latency_first")
 
-_DEFAULT_CONFIG = {
-    "strategy": "round_robin",
-    "retry_max": 1,
-    "failure_threshold": 5,
-    "cooldown_seconds": 60,
-    "output_ratio": 0.3,
-    "enabled": 1,
-}
+_DEFAULT_STRATEGY = "round_robin"
+_DEFAULT_RETRY_MAX = 1
+_DEFAULT_FAILURE_THRESHOLD = 5
+_DEFAULT_COOLDOWN_SECONDS = 60
+_DEFAULT_OUTPUT_RATIO = 0.3
+_DEFAULT_ENABLED = 1
 
 _rr_idx: dict[str, int] = dict.fromkeys(VALID_ASYNC_TYPES, 0)
 _rr_lock = asyncio.Lock()
@@ -66,19 +64,25 @@ class RoutingConfig:
 
 def _config_from_row(async_type: str, row: ClusterRoutingConfig | None) -> RoutingConfig:
     if row is None:
-        return RoutingConfig(async_type=async_type, **_DEFAULT_CONFIG)
+        return RoutingConfig(
+            async_type=async_type,
+            strategy=_DEFAULT_STRATEGY,
+            retry_max=_DEFAULT_RETRY_MAX,
+            failure_threshold=_DEFAULT_FAILURE_THRESHOLD,
+            cooldown_seconds=_DEFAULT_COOLDOWN_SECONDS,
+            output_ratio=_DEFAULT_OUTPUT_RATIO,
+            enabled=bool(_DEFAULT_ENABLED),
+        )
     return RoutingConfig(
         async_type=async_type,
-        strategy=row.strategy if row.strategy in VALID_STRATEGIES else _DEFAULT_CONFIG["strategy"],
-        retry_max=int(row.retry_max if row.retry_max is not None else _DEFAULT_CONFIG["retry_max"]),
+        strategy=row.strategy if row.strategy in VALID_STRATEGIES else _DEFAULT_STRATEGY,
+        retry_max=int(row.retry_max if row.retry_max is not None else _DEFAULT_RETRY_MAX),
         failure_threshold=int(
-            row.failure_threshold if row.failure_threshold is not None else _DEFAULT_CONFIG["failure_threshold"]
+            row.failure_threshold if row.failure_threshold is not None else _DEFAULT_FAILURE_THRESHOLD
         ),
-        cooldown_seconds=int(
-            row.cooldown_seconds if row.cooldown_seconds is not None else _DEFAULT_CONFIG["cooldown_seconds"]
-        ),
-        output_ratio=float(row.output_ratio if row.output_ratio is not None else _DEFAULT_CONFIG["output_ratio"]),
-        enabled=bool(row.enabled if row.enabled is not None else _DEFAULT_CONFIG["enabled"]),
+        cooldown_seconds=int(row.cooldown_seconds if row.cooldown_seconds is not None else _DEFAULT_COOLDOWN_SECONDS),
+        output_ratio=float(row.output_ratio if row.output_ratio is not None else _DEFAULT_OUTPUT_RATIO),
+        enabled=bool(row.enabled if row.enabled is not None else _DEFAULT_ENABLED),
     )
 
 
@@ -377,9 +381,8 @@ async def get_health_overview(db: AsyncSession) -> dict:
     health_map = await get_health_map(db, [m.ai_model_id for m in models])
     now = _utcnow()
 
-    cluster_map = {
-        async_type: {"asyncType": async_type, "total": 0, "healthy": 0, "open": 0, "halfOpen": 0}
-        for async_type in VALID_ASYNC_TYPES
+    cluster_map: dict[str, dict[str, int]] = {
+        async_type: {"total": 0, "healthy": 0, "open": 0, "halfOpen": 0} for async_type in VALID_ASYNC_TYPES
     }
     channels = []
     for model in models:
@@ -395,10 +398,7 @@ async def get_health_overview(db: AsyncSession) -> dict:
         if health and health.cooldown_until and health.cooldown_until > now:
             cooldown_remaining = int((health.cooldown_until - now).total_seconds())
 
-        bucket = cluster_map.setdefault(
-            model.async_type,
-            {"asyncType": model.async_type, "total": 0, "healthy": 0, "open": 0, "halfOpen": 0},
-        )
+        bucket = cluster_map.setdefault(model.async_type, {"total": 0, "healthy": 0, "open": 0, "halfOpen": 0})
         bucket["total"] += 1
         if state == "closed":
             bucket["healthy"] += 1
@@ -427,7 +427,7 @@ async def get_health_overview(db: AsyncSession) -> dict:
         )
 
     return {
-        "clusters": list(cluster_map.values()),
+        "clusters": [{"asyncType": key, **counts} for key, counts in cluster_map.items()],
         "channels": channels,
         "routing": await list_routing_configs(db),
         "generatedAt": now.isoformat(),

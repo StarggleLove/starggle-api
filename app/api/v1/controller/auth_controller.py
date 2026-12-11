@@ -2,10 +2,10 @@
 
 import logging
 from datetime import datetime, timedelta
-from typing import Any
 
 import bcrypt
 from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse
 from jose import jwt
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -47,7 +47,7 @@ def _verify_password(password: str, hashed: str) -> bool:
 
 
 @router.post("/login")
-async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)) -> JSONResponse:
     """
     管理端登录：邮箱 + 密码 → JWT
 

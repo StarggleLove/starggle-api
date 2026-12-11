@@ -154,7 +154,7 @@ async def settle_generation(
 
     ledger.call_count = call_count
     ledger.total_tokens = total_tokens
-    ledger.cost_usd = cost
+    ledger.cost_usd = cost  # type: ignore[assignment]  # Numeric 列插件推断为 _N TypeVar
     ledger.diamonds_charged = max(target, already)
     ledger.settled_at = datetime.now()
     await db.commit()
@@ -217,6 +217,8 @@ async def settle_open_generations(
 
     settled = 0
     for gid in generation_ids:
+        if not gid:  # 查询已过滤 NULL/空串，此处为类型收窄
+            continue
         try:
             result = await settle_generation(db, uid, gid)
             if result is not None:

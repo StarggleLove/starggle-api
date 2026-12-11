@@ -89,8 +89,9 @@ async def create_model(db: AsyncSession, data: ModelManageCreate) -> ModelManage
         is_think=data.is_think,
         is_stream=data.is_stream,
         async_type=data.async_type,
-        temperature=data.temperature,
-        top_p=data.top_p,
+        # Float 列经 SQLAlchemy mypy 插件推断为 _N TypeVar，无法与具体 float 统一
+        temperature=data.temperature,  # type: ignore[arg-type]
+        top_p=data.top_p,  # type: ignore[arg-type]
         top_k=data.top_k,
         max_tokens=data.max_tokens,
         extra_config=data.extra_config,

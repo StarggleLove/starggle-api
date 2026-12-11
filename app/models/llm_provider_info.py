@@ -7,6 +7,7 @@
 """
 
 from sqlalchemy import TIMESTAMP, Column, String, Text, func
+from sqlalchemy.orm import Mapped
 
 from app.config.database import Base
 
@@ -14,10 +15,10 @@ from app.config.database import Base
 class LlmProviderInfo(Base):
     __tablename__ = "llm_provider_info"
 
-    provider_id = Column(String(64), primary_key=True, nullable=False, comment="提供商ID（雪花ID）")
-    provider_name = Column(String(128), nullable=False, unique=True, comment="提供商名称")
-    api_url = Column(String(512), nullable=False, comment="API 地址")
-    api_key = Column(String(512), nullable=False, comment="API Key")
+    provider_id: Mapped[str] = Column(String(64), primary_key=True, nullable=False, comment="提供商ID（雪花ID）")
+    provider_name: Mapped[str] = Column(String(128), nullable=False, unique=True, comment="提供商名称")
+    api_url: Mapped[str] = Column(String(512), nullable=False, comment="API 地址")
+    api_key: Mapped[str] = Column(String(512), nullable=False, comment="API Key")
     remarks = Column(Text, comment="备注")
     created_at = Column(TIMESTAMP, server_default=func.current_timestamp(), comment="创建时间")
     updated_at = Column(
