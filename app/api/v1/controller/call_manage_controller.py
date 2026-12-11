@@ -4,6 +4,7 @@
 - POST /chat/completions — 转发聊天补全请求（支持流式/非流式）
 - POST /models — 从上游 API 获取可用模型列表
 """
+
 import copy
 import json
 import logging
@@ -11,7 +12,8 @@ import os
 import re
 import time
 import uuid
-from typing import Any, AsyncGenerator, Optional
+from collections.abc import AsyncGenerator
+from typing import Any
 from urllib.parse import urlparse
 
 import httpx
@@ -49,6 +51,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+
 # ── 完整报文日志 ──
 # 默认开启：把「客户端请求 / 发给上游的请求 / 上游返回的报文」完整打进日志，
 # 便于排查黑盒问题（报文可能含用户提示词，敏感环境请设 GATEWAY_LOG_BODY=0 关闭）。
@@ -68,19 +71,23 @@ except ValueError:
     LOG_BODY_MAX = 0
 
 # 日志脱敏：这些请求头永远不打明文
-_SECRET_HEADER_NAMES = frozenset({
-    "authorization", "x-api-key", "api-key", "x-goog-api-key",
-    "cookie", "set-cookie", "proxy-authorization",
-})
+_SECRET_HEADER_NAMES = frozenset(
+    {
+        "authorization",
+        "x-api-key",
+        "api-key",
+        "x-goog-api-key",
+        "cookie",
+        "set-cookie",
+        "proxy-authorization",
+    }
+)
 
 
 def _redact_headers(headers: Any) -> dict[str, str]:
     """请求/响应头转日志副本：密钥类字段打码，避免凭证落盘."""
     items = headers.items() if hasattr(headers, "items") else headers
-    return {
-        str(key): ("***" if str(key).lower() in _SECRET_HEADER_NAMES else str(value))
-        for key, value in items
-    }
+    return {str(key): ("***" if str(key).lower() in _SECRET_HEADER_NAMES else str(value)) for key, value in items}
 
 
 def _format_payload(payload: Any) -> str:
@@ -130,10 +137,12 @@ def _log_upstream_request(request_id: str, plan: dict) -> None:
         return
     logger.info(
         "[%s] → 发给上游的完整请求报文 POST %s\nheaders=%s\n%s",
-        request_id or "-", plan["forward_url"],
+        request_id or "-",
+        plan["forward_url"],
         _redact_headers(plan["fwd_headers"]),
         _format_payload(plan["body"]),
     )
+
 
 # ── 模型名称校验 ──
 _MODEL_NAME_RE = re.compile(r"^[a-zA-Z0-9_\-./@:]+$")
@@ -149,8 +158,8 @@ _O_SERIES_RE = re.compile(r"o[13](-|mini|pro|\b).*", re.IGNORECASE)
 _CLAUDE_THINKING_BUDGET = 10000
 
 # ── Anthropic 原生 /v1/messages 协议（ofox 等兼容网关，样例见 test.txt）──
-_ANTHROPIC_VERSION = "2023-06-01"       # 请求头 anthropic-version 固定值（协议要求）
-_ANTHROPIC_DEFAULT_MAX_TOKENS = 8192    # 原生协议 max_tokens 必填：模型/客户端均未配置时的兜底
+_ANTHROPIC_VERSION = "2023-06-01"  # 请求头 anthropic-version 固定值（协议要求）
+_ANTHROPIC_DEFAULT_MAX_TOKENS = 8192  # 原生协议 max_tokens 必填：模型/客户端均未配置时的兜底
 
 # 原生 SSE 事件族：命中即走 _ingest_anthropic_sse_data。分流必须先于通用 usage 提取——
 # message_delta 的顶层 usage 只带 output_tokens，落进通用提取会把 prompt_tokens 覆写为 0，
@@ -166,7 +175,7 @@ _ANTHROPIC_SSE_EVENT_TYPES = frozenset({"message_start", "content_block_delta", 
 _GLM_NAME_RE = re.compile(r"glm[-_ ]?(\d+)(?:\.(\d+))?", re.IGNORECASE)
 _GLM_EFFORT_MIN_VER = (5, 2)
 _GLM_FORCED_THINKING_MIN_VER = (5, 3)
-_GLM_THINKING_EFFORT = "low"      # GLM-5.2+ 的思考强度档；厂商默认 max 最贵最慢
+_GLM_THINKING_EFFORT = "low"  # GLM-5.2+ 的思考强度档；厂商默认 max 最贵最慢
 
 # ── MiniMax 强制思考门槛（模型名形如 minimax-m3.1 / MiniMax-M3.1）──
 # M3.1 起与 GLM-5.3 族同款「强制思考、不可关闭」，且支持 reasoning_effort 强度档，
@@ -224,7 +233,7 @@ def _replace_core_prompts(obj: Any) -> Any:
     return obj
 
 
-def _glm_version(model_name: str) -> Optional[tuple]:
+def _glm_version(model_name: str) -> tuple | None:
     """从模型名解析 GLM/MiniMax 版本号 → (major, minor)；解析不出返回 None（按最低能力处理）。
 
     旧世代命名（chatglm-130b / glm-130b 之类）会解析出三位数版本号，越界即按「解析不出」
@@ -268,7 +277,7 @@ def _glm_forced_thinking(model_name: str) -> bool:
     return ver >= forced_min
 
 
-def _glm_thinking_plan(model_name: str, enabled: bool) -> Optional[tuple]:
+def _glm_thinking_plan(model_name: str, enabled: bool) -> tuple | None:
     """GLM/MiniMax 的思考决策 → (是否思考, 强度|None)；其他模型返回 None。
 
     两种出站格式共用同一套档位判断，各分支只负责把结果拼成自己的字段形态：
@@ -278,21 +287,31 @@ def _glm_thinking_plan(model_name: str, enabled: bool) -> Optional[tuple]:
     """
     text = (model_name or "").lower()
     if "glm" not in text and "minimax" not in text:
-        return None                    # 非 GLM/MiniMax：不属于本规则的适用范围
+        return None  # 非 GLM/MiniMax：不属于本规则的适用范围
     ver = _glm_version(model_name)
     effort_min, forced_min = _thinking_gates(model_name)
     effort = _GLM_THINKING_EFFORT if (ver is not None and ver >= effort_min) else None
     if ver is not None and ver >= forced_min:
-        return True, effort            # 强制思考型号：关不掉，只能压强度
+        return True, effort  # 强制思考型号：关不掉，只能压强度
     return enabled, (effort if enabled else None)
 
 
 # ── SSRF 防护：禁止的目标地址 ──
-_BLOCKED_HOSTS = frozenset({
-    "127.0.0.1", "localhost", "0.0.0.0",
-    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
-    "169.254.0.0/16", "::1", "fc00::/7", "fe80::/10",
-})
+_BLOCKED_HOSTS = frozenset(
+    {
+        "127.0.0.1",
+        "localhost",
+        "0.0.0.0",
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "169.254.0.0/16",
+        "::1",
+        "fc00::/7",
+        "fe80::/10",
+    }
+)
+
 
 def _validate_model_name(name: str) -> str:
     """校验 model 名称，防止路径注入 / SSRF.
@@ -307,7 +326,7 @@ def _validate_model_name(name: str) -> str:
     return name
 
 
-def _normalize_feature_code(raw: Optional[str]) -> str:
+def _normalize_feature_code(raw: str | None) -> str:
     """规范化功能码：小写、限长 64；非法值回落 uncategorized."""
     code = (raw or "").strip().lower()
     if not code:
@@ -318,7 +337,7 @@ def _normalize_feature_code(raw: Optional[str]) -> str:
     return code
 
 
-def _extract_bearer(authorization: Optional[str]) -> str:
+def _extract_bearer(authorization: str | None) -> str:
     """从 Authorization 头取出 Bearer 值（大小写不敏感）."""
     value = (authorization or "").strip()
     if value.lower().startswith("bearer "):
@@ -337,15 +356,15 @@ def _is_retryable_status(status_code: int) -> bool:
 
 
 def _prepare_forward_plan(
-        original_body: dict,
-        selected,
-        *,
-        is_async: bool,
-        identity,
-        raw_token: str,
-        response_format_header: Optional[str],
-        thinking_header: Optional[str],
-        request_id: str = "",
+    original_body: dict,
+    selected,
+    *,
+    is_async: bool,
+    identity,
+    raw_token: str,
+    response_format_header: str | None,
+    thinking_header: str | None,
+    request_id: str = "",
 ) -> dict:
     """为一次上游尝试构造独立请求体 / URL / 请求头.
 
@@ -357,9 +376,7 @@ def _prepare_forward_plan(
     # Anthropic 原生协议（ofox 等：POST /anthropic/v1/messages）不走 /chat/completions：
     #   · DB 存完整端点 …/v1/messages → 原样使用
     #   · DB 存 …/anthropic 基址 → 补 /v1/messages
-    if raw_url.endswith("/chat/completions"):
-        forward_url = raw_url
-    elif raw_url.endswith("/messages"):
+    if raw_url.endswith("/chat/completions") or raw_url.endswith("/messages"):
         forward_url = raw_url
     elif raw_url.endswith("/anthropic"):
         forward_url = f"{raw_url}/v1/messages"
@@ -404,7 +421,8 @@ def _prepare_forward_plan(
     client_model = body.get("model", "")
     logger.info(
         "POST /call-manage/chat/completions -> 客户端传入 model=%r, selected.ai_model_name=%r",
-        client_model, selected.ai_model_name,
+        client_model,
+        selected.ai_model_name,
     )
     model_name = client_model.strip()
     if not model_name:
@@ -425,7 +443,7 @@ def _prepare_forward_plan(
     # 优先级：模型显式配置(1/2) > X-Thinking 显式指定 > 集群默认。
     # 集群默认：集群1(async1) 跟随请求；其他集群默认强制关闭思考，
     # 避免异步链上的推理模型按厂商默认档（通常最贵最慢）空烧 token。
-    think_enabled: Optional[bool] = None
+    think_enabled: bool | None = None
     model_think_mode = selected.is_think or "0"
     cluster = (selected.async_type or "").strip().lower()
     cluster_default_off = model_think_mode == "0" and cluster not in ("", "async1")
@@ -437,18 +455,23 @@ def _prepare_forward_plan(
         think_enabled = thinking_header.strip().lower() in ("1", "true", "yes", "on", "enabled")
         logger.info(
             "POST /call-manage/chat/completions -> X-Thinking=%r enabled=%s model=%s",
-            thinking_header, think_enabled, model_name,
+            thinking_header,
+            think_enabled,
+            model_name,
         )
     elif cluster_default_off:
         think_enabled = False
         logger.info(
             "POST /call-manage/chat/completions -> 集群 %s 默认强制关闭思考 enabled=False model=%s",
-            cluster, model_name,
+            cluster,
+            model_name,
         )
     if model_think_mode in ("1", "2"):
         logger.info(
             "POST /call-manage/chat/completions -> 模型思考模式=%s 生效 enabled=%s model=%s",
-            model_think_mode, think_enabled, model_name,
+            model_think_mode,
+            think_enabled,
+            model_name,
         )
 
     # ── 模型级参数覆盖 ──
@@ -456,14 +479,14 @@ def _prepare_forward_plan(
     is_o_series = bool(_O_SERIES_RE.match(model_name_lower))
     is_claude = "claude" in model_name_lower
     body_thinking = body.get("thinking")
-    client_think_on = (
-        (isinstance(body_thinking, dict) and body_thinking.get("type") == "enabled")
-        or body.get("reasoning_effort") is not None
-    )
+    client_think_on = (isinstance(body_thinking, dict) and body_thinking.get("type") == "enabled") or body.get(
+        "reasoning_effort"
+    ) is not None
     think_on = think_enabled is True or (think_enabled is None and client_think_on)
     if selected.temperature is not None and selected.top_p is not None:
         logger.warning(
-            "模型同时配置 temperature 与 top_p，按 temperature 生效: model=%s", model_name,
+            "模型同时配置 temperature 与 top_p，按 temperature 生效: model=%s",
+            model_name,
         )
     sampling_blocked = is_o_series or (is_claude and think_on)
     if not sampling_blocked:
@@ -478,7 +501,11 @@ def _prepare_forward_plan(
     if any(v is not None for v in (selected.temperature, selected.top_p, selected.top_k, selected.max_tokens)):
         logger.info(
             "POST /call-manage/chat/completions -> 模型级参数覆盖: model=%r temperature=%r top_p=%r top_k=%r max_tokens=%r",
-            model_name, body.get("temperature"), body.get("top_p"), body.get("top_k"), body.get("max_tokens"),
+            model_name,
+            body.get("temperature"),
+            body.get("top_p"),
+            body.get("top_k"),
+            body.get("max_tokens"),
         )
 
     # ── Anthropic 原生端点：max_tokens 必填 ──
@@ -487,7 +514,8 @@ def _prepare_forward_plan(
         body["max_tokens"] = _ANTHROPIC_DEFAULT_MAX_TOKENS
         logger.info(
             "POST /call-manage/chat/completions -> Anthropic 原生端点缺 max_tokens，注入默认 %d model=%s",
-            _ANTHROPIC_DEFAULT_MAX_TOKENS, model_name,
+            _ANTHROPIC_DEFAULT_MAX_TOKENS,
+            model_name,
         )
 
     # ── 思考参数注入 ──
@@ -507,7 +535,8 @@ def _prepare_forward_plan(
                     thinking["budget_tokens"] = budget
                     logger.info(
                         "POST /call-manage/chat/completions -> Claude 思考 budget 收敛为 %d（max_tokens=%s）",
-                        budget, max_tokens,
+                        budget,
+                        max_tokens,
                     )
                 else:
                     thinking["type"] = "disabled"
@@ -525,10 +554,14 @@ def _prepare_forward_plan(
     is_stream = body.get("stream", False)
 
     logger.info(
-        "POST /call-manage/chat/completions -> [%s] model=%s stream=%s "
-        "selected=%s(%s) url=%s body_model=%r",
-        request_id, model_name, is_stream, selected.ai_model_name, selected.com_name,
-        forward_url, body.get("model"),
+        "POST /call-manage/chat/completions -> [%s] model=%s stream=%s selected=%s(%s) url=%s body_model=%r",
+        request_id,
+        model_name,
+        is_stream,
+        selected.ai_model_name,
+        selected.com_name,
+        forward_url,
+        body.get("model"),
     )
 
     if is_anthropic_native:
@@ -608,9 +641,7 @@ def _apply_anthropic_native_body(body: dict) -> None:
                 system_parts.append(content)
             elif isinstance(content, list):
                 # content blocks 形态：只拼其中的 text 块
-                system_parts.append("".join(
-                    blk.get("text", "") for blk in content if isinstance(blk, dict)
-                ))
+                system_parts.append("".join(blk.get("text", "") for blk in content if isinstance(blk, dict)))
             continue
         kept.append(msg)
     if not system_parts:
@@ -796,13 +827,15 @@ def _apply_gemini_safety(body: dict, model_name: str) -> None:
     if not isinstance(extra_body, dict):
         if extra_body is not None:
             logger.warning(
-                "Gemini safety_settings：客户端 extra_body 非对象(%r)，丢弃后注入", extra_body,
+                "Gemini safety_settings：客户端 extra_body 非对象(%r)，丢弃后注入",
+                extra_body,
             )
         extra_body = {}
         body["extra_body"] = extra_body
     if "safety_settings" in extra_body:
         logger.info(
-            "Gemini safety_settings：客户端已显式传入，跳过注入 model=%s", model_name,
+            "Gemini safety_settings：客户端已显式传入，跳过注入 model=%s",
+            model_name,
         )
         return
     # 深拷贝注入：常量是模块级共享对象，本文件惯例是原地改 body，
@@ -812,7 +845,7 @@ def _apply_gemini_safety(body: dict, model_name: str) -> None:
 
 
 # ── httpx 安全关闭 ──
-async def _close_safely(obj: Optional[object]) -> None:
+async def _close_safely(obj: object | None) -> None:
     """安全关闭 httpx 客户端或响应，避免 finally 中异常覆盖原始错误."""
     if obj is not None and hasattr(obj, "aclose"):
         try:
@@ -863,7 +896,10 @@ def _ingest_sse_chunk(
             # 提取会把 prompt_tokens 覆写为 0，冲掉 message_start 已记下的 input_tokens
             if data.get("type") in _ANTHROPIC_SSE_EVENT_TYPES:
                 _ingest_anthropic_sse_data(
-                    data, accumulated_content, accumulated_reasoning, accumulated_usage,
+                    data,
+                    accumulated_content,
+                    accumulated_reasoning,
+                    accumulated_usage,
                 )
                 continue
             # 提取 usage（若有）：必须放在 choices 处理之前——
@@ -918,7 +954,7 @@ def _ingest_anthropic_sse_data(
         elif dtype == "thinking_delta" and delta.get("thinking"):
             accumulated_reasoning.append(delta["thinking"])
     elif etype == "message_start":
-        usage = ((data.get("message") or {}).get("usage") or {})
+        usage = (data.get("message") or {}).get("usage") or {}
         if usage.get("input_tokens") is not None:
             cache_read = usage.get("cache_read_input_tokens") or 0
             cache_creation = usage.get("cache_creation_input_tokens") or 0
@@ -942,11 +978,14 @@ def _ingest_anthropic_sse_data(
     elif etype == "error":
         err = data.get("error") or {}
         logger.error(
-            "Anthropic 原生流内 error 事件: type=%s message=%s", err.get("type"), err.get("message"),
+            "Anthropic 原生流内 error 事件: type=%s message=%s",
+            err.get("type"),
+            err.get("message"),
         )
 
 
 # ── 共享的模型拉取逻辑（call-manage 和 model-manage 共用） ──
+
 
 async def _fetch_models_from_upstream(com_url: str, api_key: str) -> tuple[list[str], str]:
     """从上游 API 拉取可用模型列表.
@@ -1005,19 +1044,20 @@ class FetchModelsBody(BaseModel):
 
 # ── LLM 转发端点 ──
 
+
 @router.post("/chat/completions")
 async def chat_completions(
     request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
-    authorization: Optional[str] = Header(None),
-    x_async_type: Optional[str] = Header(None, alias="X-Async-Type"),
-    x_purpose: Optional[str] = Header(None, alias="X-Purpose"),
-    x_response_format: Optional[str] = Header(None, alias="X-Response-Format"),
-    x_thinking: Optional[str] = Header(None, alias="X-Thinking"),
-    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
-    x_feature_code: Optional[str] = Header(None, alias="X-Feature-Code"),
-    x_generation_id: Optional[str] = Header(None, alias="X-Generation-Id"),
+    authorization: str | None = Header(None),
+    x_async_type: str | None = Header(None, alias="X-Async-Type"),
+    x_purpose: str | None = Header(None, alias="X-Purpose"),
+    x_response_format: str | None = Header(None, alias="X-Response-Format"),
+    x_thinking: str | None = Header(None, alias="X-Thinking"),
+    x_user_id: str | None = Header(None, alias="X-User-Id"),
+    x_feature_code: str | None = Header(None, alias="X-Feature-Code"),
+    x_generation_id: str | None = Header(None, alias="X-Generation-Id"),
 ):
     """转发聊天补全请求到配置的 LLM 模型（从数据库 model_manage_info 表选取）.
 
@@ -1054,7 +1094,8 @@ async def chat_completions(
             logger.warning("[%s] 读取客户端请求体失败: %s", request_id, exc)
         logger.info(
             "[%s] ← 收到客户端请求 %s %s\nheaders=%s\n请求报文:\n%s",
-            request_id, request.method,
+            request_id,
+            request.method,
             request.url.path + (f"?{request.url.query}" if request.url.query else ""),
             _redact_headers(request.headers),
             _format_payload(raw_request_body),
@@ -1100,17 +1141,26 @@ async def chat_completions(
         if blocked:
             logger.warning("[%s] 用户已封禁: user=%s", request_id, user_id)
             return gateway_error_response(
-                403, "User is blocked", error_type="permission_error", code="user_blocked",
+                403,
+                "User is blocked",
+                error_type="permission_error",
+                code="user_blocked",
             )
         try:
             snapshot = await project_manage_service.get_usage_snapshot(db, project_id)
             project_manage_service.check_project_quota(project, snapshot)
         except project_manage_service.ProjectQuotaError as e:
             logger.warning(
-                "[%s] 项目配额超限: project=%s code=%s", request_id, project_id, e.code,
+                "[%s] 项目配额超限: project=%s code=%s",
+                request_id,
+                project_id,
+                e.code,
             )
             return gateway_error_response(
-                429, e.message, error_type="rate_limit_error", code=e.code,
+                429,
+                e.message,
+                error_type="rate_limit_error",
+                code=e.code,
             )
     elif project_manage_service.GATEWAY_TOKEN_REQUIRED:
         return gateway_error_response(401, "Missing API key", code="missing_api_key")
@@ -1121,7 +1171,10 @@ async def chat_completions(
         if user_quota_service.is_blocked(user_policy):
             logger.warning("[%s] 用户已封禁: user=%s", request_id, user_id)
             return gateway_error_response(
-                403, "User is blocked", error_type="permission_error", code="user_blocked",
+                403,
+                "User is blocked",
+                error_type="permission_error",
+                code="user_blocked",
             )
 
     # ── 用户级 Token 配额（软限额，NULL=不限、0=禁止） ──
@@ -1131,10 +1184,16 @@ async def chat_completions(
             user_quota_service.check_user_token_limits(user_policy, usage_snapshot)
         except user_quota_service.UserTokenQuotaError as e:
             logger.warning(
-                "[%s] 用户Token配额超限: user=%s code=%s", request_id, user_id, e.code,
+                "[%s] 用户Token配额超限: user=%s code=%s",
+                request_id,
+                user_id,
+                e.code,
             )
             return gateway_error_response(
-                429, e.message, error_type="rate_limit_error", code=e.code,
+                429,
+                e.message,
+                error_type="rate_limit_error",
+                code=e.code,
             )
 
     llm_purpose = purpose_header or "main"
@@ -1154,7 +1213,8 @@ async def chat_completions(
         async_type = "async2" if is_async else "async1"
         logger.info(
             "POST /call-manage/chat/completions -> 未提供 X-Async-Type，按 purpose=%s 回落 %s",
-            llm_purpose, async_type,
+            llm_purpose,
+            async_type,
         )
 
     # 计费口径（2026-11-16）：会员日调用次数限额已下线，改为按「一次生成」聚合扣钻石。
@@ -1178,10 +1238,13 @@ async def chat_completions(
         if not project_manage_service.model_allowed(identity, client_model_preview):
             logger.warning(
                 "[%s] Token 不允许使用模型: token=%s model=%s",
-                request_id, token_id, client_model_preview,
+                request_id,
+                token_id,
+                client_model_preview,
             )
             return gateway_error_response(
-                403, f"API key is not allowed to use model {client_model_preview}",
+                403,
+                f"API key is not allowed to use model {client_model_preview}",
                 code="model_not_allowed",
             )
     elif identity is not None:
@@ -1189,7 +1252,9 @@ async def chat_completions(
         if not models:
             logger.warning(
                 "[%s] Token 不允许使用集群 %s 中的任何模型: token=%s",
-                request_id, async_type, token_id,
+                request_id,
+                async_type,
+                token_id,
             )
             return gateway_error_response(
                 403,
@@ -1212,8 +1277,12 @@ async def chat_completions(
     logger.info(
         "POST /call-manage/chat/completions -> 选中模型详情: cluster=%s strategy=%s "
         "ai_model_id=%s ai_model_name=%r com_name=%s com_url=%s",
-        async_type, routing_config.strategy, selected.ai_model_id, selected.ai_model_name,
-        selected.com_name, selected.com_url,
+        async_type,
+        routing_config.strategy,
+        selected.ai_model_id,
+        selected.ai_model_name,
+        selected.com_name,
+        selected.com_url,
     )
 
     project_currency = project.cost_currency if project is not None else "USD"
@@ -1224,8 +1293,11 @@ async def chat_completions(
         last_error = "All upstream channels failed"
         for attempt_index, selected in enumerate(candidates):
             plan = _prepare_forward_plan(
-                original_body, selected,
-                is_async=is_async, identity=identity, raw_token=raw_token,
+                original_body,
+                selected,
+                is_async=is_async,
+                identity=identity,
+                raw_token=raw_token,
                 response_format_header=response_format_header,
                 thinking_header=thinking_header,
                 request_id=request_id,
@@ -1236,21 +1308,26 @@ async def chat_completions(
             if identity is not None and not project_manage_service.model_allowed(identity, model_name):
                 logger.warning(
                     "[%s] Token 不允许使用模型: token=%s model=%s",
-                    request_id, token_id, model_name,
+                    request_id,
+                    token_id,
+                    model_name,
                 )
                 return gateway_error_response(
-                    403, f"API key is not allowed to use model {model_name}",
+                    403,
+                    f"API key is not allowed to use model {model_name}",
                     code="model_not_allowed",
                 )
 
             attempt_start = time.perf_counter()
-            stream_client: Optional[httpx.AsyncClient] = None
-            stream_resp: Optional[httpx.Response] = None
+            stream_client: httpx.AsyncClient | None = None
+            stream_resp: httpx.Response | None = None
             try:
                 stream_client = httpx.AsyncClient(timeout=httpx.Timeout(300.0, read=60.0))
                 stream_resp = await stream_client.send(
                     stream_client.build_request(
-                        "POST", plan["forward_url"], json=plan["body"],
+                        "POST",
+                        plan["forward_url"],
+                        json=plan["body"],
                         headers=plan["fwd_headers"],
                     ),
                     stream=True,
@@ -1258,27 +1335,37 @@ async def chat_completions(
                 ttfb_ms = (time.perf_counter() - attempt_start) * 1000
                 logger.info(
                     "POST /call-manage/chat/completions <- %d model=%s stream ttfb=%.0fms attempt=%d/%d",
-                    stream_resp.status_code, model_name, ttfb_ms,
-                    attempt_index + 1, len(candidates),
+                    stream_resp.status_code,
+                    model_name,
+                    ttfb_ms,
+                    attempt_index + 1,
+                    len(candidates),
                 )
                 if LOG_BODY:
                     logger.info(
                         "[%s] ← 上游流式返回 HTTP %d model=%s headers=%s",
-                        request_id, stream_resp.status_code, model_name,
+                        request_id,
+                        stream_resp.status_code,
+                        model_name,
                         _redact_headers(stream_resp.headers),
                     )
             except Exception as e:
                 elapsed = (time.perf_counter() - attempt_start) * 1000
                 err_desc = " ".join(f"{type(e).__name__}: {e}".split())
                 logger.error(
-                    "POST /call-manage/chat/completions <- STREAM CONNECT ERROR model=%s "
-                    "attempt=%d/%d error=%s",
-                    model_name, attempt_index + 1, len(candidates), err_desc,
+                    "POST /call-manage/chat/completions <- STREAM CONNECT ERROR model=%s attempt=%d/%d error=%s",
+                    model_name,
+                    attempt_index + 1,
+                    len(candidates),
+                    err_desc,
                 )
                 await _close_safely(stream_resp)
                 await _close_safely(stream_client)
                 await health_manage_service.record_failure(
-                    db, selected.ai_model_id, elapsed, type(e).__name__,
+                    db,
+                    selected.ai_model_id,
+                    elapsed,
+                    type(e).__name__,
                     failure_threshold=routing_config.failure_threshold,
                     cooldown_seconds=routing_config.cooldown_seconds,
                 )
@@ -1292,11 +1379,15 @@ async def chat_completions(
                 error_text = error_body.decode("utf-8", errors="replace")
                 logger.error(
                     "POST /call-manage/chat/completions <- %d model=%s stream_error body=%s",
-                    stream_resp.status_code, model_name, error_text,
+                    stream_resp.status_code,
+                    model_name,
+                    error_text,
                 )
                 if _counts_as_channel_failure(stream_resp.status_code):
                     await health_manage_service.record_failure(
-                        db, selected.ai_model_id, ttfb_ms,
+                        db,
+                        selected.ai_model_id,
+                        ttfb_ms,
                         f"http_{stream_resp.status_code}",
                         failure_threshold=routing_config.failure_threshold,
                         cooldown_seconds=routing_config.cooldown_seconds,
@@ -1306,10 +1397,11 @@ async def chat_completions(
                 last_error = f"上游返回错误 (HTTP {stream_resp.status_code}): {error_text[:500]}"
                 if _is_retryable_status(stream_resp.status_code) and attempt_index + 1 < len(candidates):
                     logger.warning(
-                        "POST /call-manage/chat/completions -> 流式请求重试下一个渠道: "
-                        "from=%s status=%d attempt=%d/%d",
-                        selected.ai_model_id, stream_resp.status_code,
-                        attempt_index + 1, len(candidates),
+                        "POST /call-manage/chat/completions -> 流式请求重试下一个渠道: from=%s status=%d attempt=%d/%d",
+                        selected.ai_model_id,
+                        stream_resp.status_code,
+                        attempt_index + 1,
+                        len(candidates),
                     )
                     continue
                 return gateway_error_response(502, last_error)
@@ -1318,12 +1410,12 @@ async def chat_completions(
             stream_started_at = time.perf_counter()
 
             async def event_generator(
-                    _client=stream_client,
-                    _resp=stream_resp,
-                    _selected=selected,
-                    _model_name=model_name,
-                    _attempt_index=attempt_index,
-                    _started=stream_started_at,
+                _client=stream_client,
+                _resp=stream_resp,
+                _selected=selected,
+                _model_name=model_name,
+                _attempt_index=attempt_index,
+                _started=stream_started_at,
             ) -> AsyncGenerator[bytes, None]:
                 upstream_ok = False
                 total_bytes = 0
@@ -1355,14 +1447,19 @@ async def chat_completions(
                     err_desc = " ".join(f"{type(e).__name__}: {e}".split())
                     logger.error(
                         "POST /call-manage/chat/completions <- STREAM ERROR model=%s elapsed=%.0fms error=%s",
-                        _model_name, elapsed, err_desc,
+                        _model_name,
+                        elapsed,
+                        err_desc,
                     )
                     await health_manage_service.record_failure(
-                        db, _selected.ai_model_id, elapsed, type(e).__name__,
+                        db,
+                        _selected.ai_model_id,
+                        elapsed,
+                        type(e).__name__,
                         failure_threshold=routing_config.failure_threshold,
                         cooldown_seconds=routing_config.cooldown_seconds,
                     )
-                    yield f"data: [ERROR] 流式转发失败: {err_desc}\n\n".encode("utf-8")
+                    yield f"data: [ERROR] 流式转发失败: {err_desc}\n\n".encode()
                 finally:
                     await _close_safely(_resp)
                     await _close_safely(_client)
@@ -1379,14 +1476,20 @@ async def chat_completions(
                     logger.info(
                         "POST /call-manage/chat/completions <- STREAM DONE model=%s "
                         "elapsed=%.0fms total_bytes=%d content_chars=%d reasoning_chars=%d%s",
-                        _model_name, elapsed, total_bytes, len(content_text),
-                        len(reasoning_text), usage_info,
+                        _model_name,
+                        elapsed,
+                        total_bytes,
+                        len(content_text),
+                        len(reasoning_text),
+                        usage_info,
                     )
                     if LOG_BODY and content_text:
                         # 只打正文内容（不打印 SSE 原始 JSON），按句末标点换行，便于阅读
                         logger.info(
                             "[%s] ← 上游流式返回内容 model=%s (%d 字):\n%s",
-                            request_id, _model_name, len(content_text),
+                            request_id,
+                            _model_name,
+                            len(content_text),
                             _format_sentences(content_text),
                         )
 
@@ -1438,8 +1541,11 @@ async def chat_completions(
         async with httpx.AsyncClient(timeout=120.0) as client:
             for attempt_index, selected in enumerate(candidates):
                 plan = _prepare_forward_plan(
-                    original_body, selected,
-                    is_async=is_async, identity=identity, raw_token=raw_token,
+                    original_body,
+                    selected,
+                    is_async=is_async,
+                    identity=identity,
+                    raw_token=raw_token,
                     response_format_header=response_format_header,
                     thinking_header=thinking_header,
                     request_id=request_id,
@@ -1450,36 +1556,47 @@ async def chat_completions(
                 if identity is not None and not project_manage_service.model_allowed(identity, model_name):
                     logger.warning(
                         "[%s] Token 不允许使用模型: token=%s model=%s",
-                        request_id, token_id, model_name,
+                        request_id,
+                        token_id,
+                        model_name,
                     )
                     return gateway_error_response(
-                        403, f"API key is not allowed to use model {model_name}",
+                        403,
+                        f"API key is not allowed to use model {model_name}",
                         code="model_not_allowed",
                     )
 
                 attempt_start = time.perf_counter()
                 try:
                     resp = await client.post(
-                        plan["forward_url"], json=plan["body"], headers=plan["fwd_headers"],
+                        plan["forward_url"],
+                        json=plan["body"],
+                        headers=plan["fwd_headers"],
                     )
                 except Exception as e:
                     elapsed = (time.perf_counter() - attempt_start) * 1000
                     err_desc = " ".join(f"{type(e).__name__}: {e}".split())
                     logger.error(
                         "POST /call-manage/chat/completions <- ERROR model=%s elapsed=%.0fms error=%s",
-                        model_name, elapsed, err_desc,
+                        model_name,
+                        elapsed,
+                        err_desc,
                     )
                     await health_manage_service.record_failure(
-                        db, selected.ai_model_id, elapsed, type(e).__name__,
+                        db,
+                        selected.ai_model_id,
+                        elapsed,
+                        type(e).__name__,
                         failure_threshold=routing_config.failure_threshold,
                         cooldown_seconds=routing_config.cooldown_seconds,
                     )
                     last_error = f"转发请求失败: {err_desc}"
                     if attempt_index + 1 < len(candidates):
                         logger.warning(
-                            "POST /call-manage/chat/completions -> 请求重试下一个渠道: "
-                            "from=%s attempt=%d/%d",
-                            selected.ai_model_id, attempt_index + 1, len(candidates),
+                            "POST /call-manage/chat/completions -> 请求重试下一个渠道: from=%s attempt=%d/%d",
+                            selected.ai_model_id,
+                            attempt_index + 1,
+                            len(candidates),
                         )
                         continue
                     raise HTTPException(status_code=502, detail=last_error)
@@ -1488,13 +1605,19 @@ async def chat_completions(
                 resp_text = resp.text
                 logger.info(
                     "POST /call-manage/chat/completions <- %d model=%s elapsed=%.0fms len=%d attempt=%d/%d",
-                    resp.status_code, model_name, elapsed, len(resp_text),
-                    attempt_index + 1, len(candidates),
+                    resp.status_code,
+                    model_name,
+                    elapsed,
+                    len(resp_text),
+                    attempt_index + 1,
+                    len(candidates),
                 )
                 if LOG_BODY:
                     logger.info(
                         "[%s] ← 上游完整返回报文 HTTP %d model=%s headers=%s\n%s",
-                        request_id, resp.status_code, model_name,
+                        request_id,
+                        resp.status_code,
+                        model_name,
                         _redact_headers(resp.headers),
                         _format_payload(resp_text),
                     )
@@ -1502,11 +1625,15 @@ async def chat_completions(
                 if resp.status_code >= 400:
                     logger.warning(
                         "POST /call-manage/chat/completions <- upstream error %d model=%s body=%s",
-                        resp.status_code, model_name, resp_text[:500],
+                        resp.status_code,
+                        model_name,
+                        resp_text[:500],
                     )
                     if _counts_as_channel_failure(resp.status_code):
                         await health_manage_service.record_failure(
-                            db, selected.ai_model_id, elapsed,
+                            db,
+                            selected.ai_model_id,
+                            elapsed,
                             f"http_{resp.status_code}",
                             failure_threshold=routing_config.failure_threshold,
                             cooldown_seconds=routing_config.cooldown_seconds,
@@ -1514,16 +1641,19 @@ async def chat_completions(
                     last_error = f"上游返回错误 (HTTP {resp.status_code}): {resp_text[:500]}"
                     if _is_retryable_status(resp.status_code) and attempt_index + 1 < len(candidates):
                         logger.warning(
-                            "POST /call-manage/chat/completions -> 请求重试下一个渠道: "
-                            "from=%s status=%d attempt=%d/%d",
-                            selected.ai_model_id, resp.status_code,
-                            attempt_index + 1, len(candidates),
+                            "POST /call-manage/chat/completions -> 请求重试下一个渠道: from=%s status=%d attempt=%d/%d",
+                            selected.ai_model_id,
+                            resp.status_code,
+                            attempt_index + 1,
+                            len(candidates),
                         )
                         continue
                     raise HTTPException(status_code=502, detail=last_error)
 
                 await health_manage_service.record_success(
-                    db, selected.ai_model_id, elapsed,
+                    db,
+                    selected.ai_model_id,
+                    elapsed,
                 )
 
                 try:
@@ -1557,8 +1687,12 @@ async def chat_completions(
                             "prompt_cache_miss_tokens": cache_creation,
                         }
                     usage_result = await call_manage_service.record_token_usage(
-                        db, user_id, model_name, llm_purpose,
-                        is_stream=False, usage=usage,
+                        db,
+                        user_id,
+                        model_name,
+                        llm_purpose,
+                        is_stream=False,
+                        usage=usage,
                         feature_code=feature_code,
                         input_price_per_1m=selected.input_price_per_1m,
                         output_price_per_1m=selected.output_price_per_1m,
@@ -1573,14 +1707,17 @@ async def chat_completions(
                     )
                     if identity is not None and usage_result is not None:
                         await project_manage_service.increment_project_usage(
-                            db, project_id,
+                            db,
+                            project_id,
                             project_currency=project_currency,
                             tokens=int(usage_result.get("totalTokens") or 0),
                             cost=usage_result.get("cost"),
                             cost_currency=usage_result.get("costCurrency"),
                         )
                         await project_manage_service.touch_token(
-                            db, token_id, last_used_at=token_last_used_at,
+                            db,
+                            token_id,
+                            last_used_at=token_last_used_at,
                         )
                 except Exception as e:
                     logger.warning("记录非流式 token 用量失败: user_id=%s error=%s", user_id, e)
@@ -1599,25 +1736,31 @@ async def chat_completions(
         elapsed = (time.perf_counter() - t0) * 1000
         logger.error(
             "POST /call-manage/chat/completions <- ERROR model=%s elapsed=%.0fms error=%s",
-            model_name, elapsed, str(e),
+            model_name,
+            elapsed,
+            str(e),
         )
         try:
             await health_manage_service.record_failure(
-                db, selected.ai_model_id, elapsed, type(e).__name__,
+                db,
+                selected.ai_model_id,
+                elapsed,
+                type(e).__name__,
                 failure_threshold=routing_config.failure_threshold,
                 cooldown_seconds=routing_config.cooldown_seconds,
             )
         except Exception:
             logger.exception("记录渠道失败状态失败")
-        raise HTTPException(status_code=502, detail=f"转发请求失败: {str(e)}")
+        raise HTTPException(status_code=502, detail=f"转发请求失败: {e!s}")
 
 
 # ── 模型列表获取 ──
 
+
 @router.get("/models")
 async def list_models_openai(
     db: AsyncSession = Depends(get_db),
-    authorization: Optional[str] = Header(None),
+    authorization: str | None = Header(None),
 ):
     """OpenAI 兼容的模型列表（供内置聊天页和第三方客户端使用）.
 
@@ -1666,14 +1809,8 @@ async def list_models_openai(
             model.input_price_per_1m is not None or model.output_price_per_1m is not None
         ):
             entry["x_pricing"] = {
-                "input_per_1m": (
-                    float(model.input_price_per_1m)
-                    if model.input_price_per_1m is not None else None
-                ),
-                "output_per_1m": (
-                    float(model.output_price_per_1m)
-                    if model.output_price_per_1m is not None else None
-                ),
+                "input_per_1m": (float(model.input_price_per_1m) if model.input_price_per_1m is not None else None),
+                "output_per_1m": (float(model.output_price_per_1m) if model.output_price_per_1m is not None else None),
                 "currency": model.price_currency or "USD",
             }
 

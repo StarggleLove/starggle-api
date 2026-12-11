@@ -4,13 +4,14 @@
 - Token 生成/校验/吊销/轮换，只保存 SHA-256
 - 项目级配额检查与每日用量原子累计
 """
+
 import hashlib
 import json
 import logging
 import os
 import secrets
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from fnmatch import fnmatchcase
 
@@ -29,7 +30,10 @@ logger = logging.getLogger(__name__)
 TOKEN_PREFIX = "sk-gw-"
 TOKEN_TOUCH_INTERVAL = timedelta(minutes=5)
 GATEWAY_TOKEN_REQUIRED = os.getenv("GATEWAY_TOKEN_REQUIRED", "0").strip().lower() in (
-    "1", "true", "yes", "on",
+    "1",
+    "true",
+    "yes",
+    "on",
 )
 
 _ZERO = Decimal("0")
@@ -100,14 +104,14 @@ def _to_decimal(value) -> Decimal | None:
 
 def _utcnow() -> datetime:
     """当前 UTC 时间（naive，数据库列不带时区）."""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 def _normalize_dt(value: datetime | None) -> datetime | None:
     if value is None:
         return None
     if value.tzinfo is not None:
-        return value.astimezone(timezone.utc).replace(tzinfo=None)
+        return value.astimezone(UTC).replace(tzinfo=None)
     return value
 
 
@@ -143,11 +147,11 @@ def _usage_to_dict(value: dict) -> dict:
 
 
 def project_to_dict(
-        project: ProjectInfo,
-        *,
-        today: dict | None = None,
-        month: dict | None = None,
-        token_count: int = 0,
+    project: ProjectInfo,
+    *,
+    today: dict | None = None,
+    month: dict | None = None,
+    token_count: int = 0,
 ) -> dict:
     return {
         "projectId": project.project_id,
@@ -201,16 +205,20 @@ async def list_projects(db: AsyncSession, keyword: str = "") -> list[dict]:
     today = date.today()
     month_start = today.replace(day=1)
 
-    usage_rows = (await db.execute(
-        select(ProjectUsageDaily).where(
-            ProjectUsageDaily.project_id.in_(ids),
-            ProjectUsageDaily.usage_date >= month_start,
+    usage_rows = (
+        (
+            await db.execute(
+                select(ProjectUsageDaily).where(
+                    ProjectUsageDaily.project_id.in_(ids),
+                    ProjectUsageDaily.usage_date >= month_start,
+                )
+            )
         )
-    )).scalars().all()
+        .scalars()
+        .all()
+    )
 
-    usage_map: dict[str, dict[str, dict]] = {
-        pid: {"today": _empty_usage(), "month": _empty_usage()} for pid in ids
-    }
+    usage_map: dict[str, dict[str, dict]] = {pid: {"today": _empty_usage(), "month": _empty_usage()} for pid in ids}
     for row in usage_rows:
         bucket = usage_map.setdefault(row.project_id, {"today": _empty_usage(), "month": _empty_usage()})
         bucket["month"]["calls"] += int(row.call_count or 0)
@@ -223,11 +231,13 @@ async def list_projects(db: AsyncSession, keyword: str = "") -> list[dict]:
 
     token_counts = {
         pid: int(count or 0)
-        for pid, count in (await db.execute(
-            select(ProjectTokenInfo.project_id, func.count(ProjectTokenInfo.token_id))
-            .where(ProjectTokenInfo.project_id.in_(ids), ProjectTokenInfo.status == "active")
-            .group_by(ProjectTokenInfo.project_id)
-        )).all()
+        for pid, count in (
+            await db.execute(
+                select(ProjectTokenInfo.project_id, func.count(ProjectTokenInfo.token_id))
+                .where(ProjectTokenInfo.project_id.in_(ids), ProjectTokenInfo.status == "active")
+                .group_by(ProjectTokenInfo.project_id)
+            )
+        ).all()
     }
 
     return [
@@ -306,9 +316,9 @@ async def update_project(db: AsyncSession, project_id: str, data) -> ProjectInfo
 
 
 async def create_token(
-        db: AsyncSession,
-        project_id: str,
-        data,
+    db: AsyncSession,
+    project_id: str,
+    data,
 ) -> tuple[ProjectTokenInfo, str]:
     project = await db.get(ProjectInfo, project_id)
     if project is None:
@@ -345,11 +355,17 @@ async def create_token(
 
 
 async def list_tokens(db: AsyncSession, project_id: str) -> list[dict]:
-    rows = (await db.execute(
-        select(ProjectTokenInfo)
-        .where(ProjectTokenInfo.project_id == project_id)
-        .order_by(ProjectTokenInfo.created_at.desc(), ProjectTokenInfo.token_id.desc())
-    )).scalars().all()
+    rows = (
+        (
+            await db.execute(
+                select(ProjectTokenInfo)
+                .where(ProjectTokenInfo.project_id == project_id)
+                .order_by(ProjectTokenInfo.created_at.desc(), ProjectTokenInfo.token_id.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
     return [token_to_dict(row) for row in rows]
 
 
@@ -365,9 +381,9 @@ async def revoke_token(db: AsyncSession, token_id: str) -> ProjectTokenInfo | No
 
 
 async def rotate_token(
-        db: AsyncSession,
-        token_id: str,
-        data=None,
+    db: AsyncSession,
+    token_id: str,
+    data=None,
 ) -> tuple[ProjectTokenInfo, str] | None:
     """吊销旧密钥并在同一行换发新密钥（token_id 不变，历史归属不断）."""
     token = await db.get(ProjectTokenInfo, token_id)
@@ -409,9 +425,9 @@ async def rotate_token(
 async def resolve_gateway_token(db: AsyncSession, raw: str) -> GatewayIdentity:
     """校验 sk-gw Token，返回项目身份；失败抛 GatewayAuthError."""
     token_hash = _hash_token((raw or "").strip())
-    token = (await db.execute(
-        select(ProjectTokenInfo).where(ProjectTokenInfo.token_hash == token_hash)
-    )).scalar_one_or_none()
+    token = (
+        await db.execute(select(ProjectTokenInfo).where(ProjectTokenInfo.token_hash == token_hash))
+    ).scalar_one_or_none()
     if token is None:
         raise GatewayAuthError("Invalid API key", code="invalid_api_key")
     if token.status != "active":
@@ -455,12 +471,18 @@ def filter_allowed_models(identity: GatewayIdentity, models: list) -> list:
 async def get_usage_snapshot(db: AsyncSession, project_id: str) -> ProjectUsageSnapshot:
     today = date.today()
     month_start = today.replace(day=1)
-    rows = (await db.execute(
-        select(ProjectUsageDaily).where(
-            ProjectUsageDaily.project_id == project_id,
-            ProjectUsageDaily.usage_date >= month_start,
+    rows = (
+        (
+            await db.execute(
+                select(ProjectUsageDaily).where(
+                    ProjectUsageDaily.project_id == project_id,
+                    ProjectUsageDaily.usage_date >= month_start,
+                )
+            )
         )
-    )).scalars().all()
+        .scalars()
+        .all()
+    )
 
     month_calls = month_tokens = 0
     month_cost = _ZERO
@@ -491,18 +513,22 @@ async def get_usage_snapshot(db: AsyncSession, project_id: str) -> ProjectUsageS
 def check_project_quota(project: ProjectInfo, snapshot: ProjectUsageSnapshot) -> None:
     """超限抛 ProjectQuotaError；NULL=不限，0=禁止."""
     checks = (
-        ("Daily call quota exceeded", "daily_call_quota_exceeded",
-         project.daily_call_limit, snapshot.today_calls),
-        ("Monthly call quota exceeded", "monthly_call_quota_exceeded",
-         project.monthly_call_limit, snapshot.month_calls),
-        ("Daily token quota exceeded", "daily_token_quota_exceeded",
-         project.daily_token_limit, snapshot.today_tokens),
-        ("Monthly token quota exceeded", "monthly_token_quota_exceeded",
-         project.monthly_token_limit, snapshot.month_tokens),
-        ("Daily cost quota exceeded", "daily_cost_quota_exceeded",
-         project.daily_cost_limit, snapshot.today_cost),
-        ("Monthly cost quota exceeded", "monthly_cost_quota_exceeded",
-         project.monthly_cost_limit, snapshot.month_cost),
+        ("Daily call quota exceeded", "daily_call_quota_exceeded", project.daily_call_limit, snapshot.today_calls),
+        (
+            "Monthly call quota exceeded",
+            "monthly_call_quota_exceeded",
+            project.monthly_call_limit,
+            snapshot.month_calls,
+        ),
+        ("Daily token quota exceeded", "daily_token_quota_exceeded", project.daily_token_limit, snapshot.today_tokens),
+        (
+            "Monthly token quota exceeded",
+            "monthly_token_quota_exceeded",
+            project.monthly_token_limit,
+            snapshot.month_tokens,
+        ),
+        ("Daily cost quota exceeded", "daily_cost_quota_exceeded", project.daily_cost_limit, snapshot.today_cost),
+        ("Monthly cost quota exceeded", "monthly_cost_quota_exceeded", project.monthly_cost_limit, snapshot.month_cost),
     )
     for label, code, limit, used in checks:
         if limit is None:
@@ -512,14 +538,14 @@ def check_project_quota(project: ProjectInfo, snapshot: ProjectUsageSnapshot) ->
 
 
 async def increment_project_usage(
-        db: AsyncSession,
-        project_id: str,
-        *,
-        project_currency: str = "USD",
-        calls: int = 1,
-        tokens: int = 0,
-        cost=None,
-        cost_currency: str | None = None,
+    db: AsyncSession,
+    project_id: str,
+    *,
+    project_currency: str = "USD",
+    calls: int = 1,
+    tokens: int = 0,
+    cost=None,
+    cost_currency: str | None = None,
 ) -> None:
     """成功请求后原子累计项目当日用量.
 
@@ -533,7 +559,9 @@ async def increment_project_usage(
         else:
             logger.info(
                 "项目成本币种不一致，跳过成本累计: project=%s project_currency=%s record_currency=%s",
-                project_id, project_currency, cost_currency,
+                project_id,
+                project_currency,
+                cost_currency,
             )
 
     calls = max(0, int(calls or 0))
@@ -544,26 +572,32 @@ async def increment_project_usage(
     )
     try:
         result = await db.execute(
-            update(ProjectUsageDaily).where(*where).values(
+            update(ProjectUsageDaily)
+            .where(*where)
+            .values(
                 call_count=ProjectUsageDaily.call_count + calls,
                 total_tokens=ProjectUsageDaily.total_tokens + tokens,
                 cost_amount=ProjectUsageDaily.cost_amount + cost_value,
             )
         )
         if result.rowcount == 0:
-            db.add(ProjectUsageDaily(
-                project_id=project_id,
-                usage_date=today,
-                call_count=calls,
-                total_tokens=tokens,
-                cost_amount=cost_value,
-            ))
+            db.add(
+                ProjectUsageDaily(
+                    project_id=project_id,
+                    usage_date=today,
+                    call_count=calls,
+                    total_tokens=tokens,
+                    cost_amount=cost_value,
+                )
+            )
         await db.commit()
     except IntegrityError:
         await db.rollback()
         try:
             await db.execute(
-                update(ProjectUsageDaily).where(*where).values(
+                update(ProjectUsageDaily)
+                .where(*where)
+                .values(
                     call_count=ProjectUsageDaily.call_count + calls,
                     total_tokens=ProjectUsageDaily.total_tokens + tokens,
                     cost_amount=ProjectUsageDaily.cost_amount + cost_value,
@@ -579,10 +613,10 @@ async def increment_project_usage(
 
 
 async def touch_token(
-        db: AsyncSession,
-        token_id: str,
-        *,
-        last_used_at: datetime | None = None,
+    db: AsyncSession,
+    token_id: str,
+    *,
+    last_used_at: datetime | None = None,
 ) -> None:
     """更新 Token 最后使用时间；5 分钟内不重复写."""
     now = _utcnow()
@@ -591,11 +625,7 @@ async def touch_token(
         if last is not None and now - last < TOKEN_TOUCH_INTERVAL:
             return
     try:
-        await db.execute(
-            update(ProjectTokenInfo)
-            .where(ProjectTokenInfo.token_id == token_id)
-            .values(last_used_at=now)
-        )
+        await db.execute(update(ProjectTokenInfo).where(ProjectTokenInfo.token_id == token_id).values(last_used_at=now))
         await db.commit()
     except Exception as e:
         await db.rollback()
@@ -611,7 +641,10 @@ async def get_project_dashboard(db: AsyncSession, project_id: str, days: int = 3
         return None
     snapshot = await get_usage_snapshot(db, project_id)
     overview = await usage_manage_service.get_usage_overview(
-        db, days, ["model", "feature_code"], project_id=project_id,
+        db,
+        days,
+        ["model", "feature_code"],
+        project_id=project_id,
     )
     return {
         "project": project_to_dict(project),

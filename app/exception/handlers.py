@@ -1,10 +1,10 @@
-from fastapi import FastAPI, Request, HTTPException
-from fastapi.responses import JSONResponse
-from fastapi.exceptions import RequestValidationError
-from starlette.exceptions import HTTPException as StarletteHTTPException
-from typing import Union
-import traceback
 import logging
+import traceback
+
+from fastapi import HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger(__name__)
 
@@ -58,11 +58,13 @@ async def global_exception_handler(request: Request, exc: Exception):
         # 提取验证错误详情
         validation_errors = []
         for error in exc.errors():
-            validation_errors.append({
-                "field": " -> ".join(str(loc) for loc in error.get("loc", [])),
-                "message": error.get("msg", ""),
-                "type": error.get("type", ""),
-            })
+            validation_errors.append(
+                {
+                    "field": " -> ".join(str(loc) for loc in error.get("loc", [])),
+                    "message": error.get("msg", ""),
+                    "type": error.get("type", ""),
+                }
+            )
         message = "请求参数验证失败"
         data = {"errors": validation_errors}
         logger.warning(
@@ -74,7 +76,7 @@ async def global_exception_handler(request: Request, exc: Exception):
         status_code = 200
         code = exc.status_code
         message = exc.detail
-        data = getattr(exc, 'data', None)
+        data = getattr(exc, "data", None)
         # 401/403 是预期的认证失败，降为 info；其他为 warning
         if code in (401, 403):
             logger.info(f"HTTP {code}: {request.method} {request.url.path}")
@@ -92,11 +94,7 @@ async def global_exception_handler(request: Request, exc: Exception):
         logger.error(f"异常模块: {exc.__class__.__module__}")
 
     # 构建响应
-    response_data = {
-        "code": code,
-        "message": message,
-        "data": data
-    }
+    response_data = {"code": code, "message": message, "data": data}
 
     # 如果是调试模式，添加异常详情
     if hasattr(request.app.state, "DEBUG") and request.app.state.DEBUG:
@@ -104,7 +102,4 @@ async def global_exception_handler(request: Request, exc: Exception):
         response_data["traceback"] = exc_traceback
         response_data["exception_type"] = exc.__class__.__name__
 
-    return JSONResponse(
-        status_code=status_code,
-        content=response_data
-    )
+    return JSONResponse(status_code=status_code, content=response_data)

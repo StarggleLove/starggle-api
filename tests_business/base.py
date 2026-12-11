@@ -1,9 +1,10 @@
 """business-sync 集成测试基类：独立 SQLite + 依赖覆盖，不连接 MySQL."""
+
 import unittest
 from pathlib import Path
 
 import httpx
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine, AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.config.database import Base, get_db
 from app.models.channel_health_info import ChannelHealthInfo
@@ -41,25 +42,27 @@ TABLES = [
 
 
 async def seed_user(
-        session_factory,
-        user_id: str = "u1",
-        *,
-        point_balance: int = 5000,
-        user_name: str = "测试用户",
-        password: str = "x",
-        email: str | None = None,
+    session_factory,
+    user_id: str = "u1",
+    *,
+    point_balance: int = 5000,
+    user_name: str = "测试用户",
+    password: str = "x",
+    email: str | None = None,
 ) -> None:
     """写入一条共享表 user_info 记录（默认钻石档，避免会员次数限额干扰）."""
     async with session_factory() as db:
-        db.add(UserInfo(
-            user_id=user_id,
-            user_name=user_name,
-            user_head_img="",
-            login_id=f"login-{user_id}",
-            password=password,
-            email=email or f"{user_id}@example.com",
-            point_balance=point_balance,
-        ))
+        db.add(
+            UserInfo(
+                user_id=user_id,
+                user_name=user_name,
+                user_head_img="",
+                login_id=f"login-{user_id}",
+                password=password,
+                email=email or f"{user_id}@example.com",
+                point_balance=point_balance,
+            )
+        )
         await db.commit()
 
 
@@ -75,7 +78,9 @@ class BusinessGatewayTestCase(unittest.IsolatedAsyncioTestCase):
         _cleanup_db()
         self.engine = create_async_engine(f"sqlite+aiosqlite:///{TEST_DB.as_posix()}")
         self.Session = async_sessionmaker(
-            self.engine, class_=AsyncSession, expire_on_commit=False,
+            self.engine,
+            class_=AsyncSession,
+            expire_on_commit=False,
         )
         async with self.engine.begin() as conn:
             await conn.run_sync(lambda c: Base.metadata.create_all(c, tables=TABLES))
@@ -93,7 +98,8 @@ class BusinessGatewayTestCase(unittest.IsolatedAsyncioTestCase):
             email="test-admin@example.com",
         )
         self.client = httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test",
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
         )
 
     async def asyncTearDown(self):

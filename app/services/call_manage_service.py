@@ -6,12 +6,13 @@
   X-Async-Type 指定集群
 - 每个集群独立维护协程安全的轮询（round-robin）计数
 """
+
 import asyncio
 import logging
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,7 +27,7 @@ logger = logging.getLogger(__name__)
 VALID_ASYNC_TYPES: tuple[str, ...] = tuple(f"async{i}" for i in range(1, 10))
 
 # ── 轮询计数器：每个集群独立计数（模块级，asyncio 安全） ──
-_cluster_idx: dict[str, int] = {async_type: 0 for async_type in VALID_ASYNC_TYPES}
+_cluster_idx: dict[str, int] = dict.fromkeys(VALID_ASYNC_TYPES, 0)
 _lock = asyncio.Lock()
 
 
@@ -78,17 +79,21 @@ async def next_model(
     selected = models[idx]
     logger.info(
         "轮询选择模型: cluster=%s idx=%d/%d model=%s url=%s",
-        async_type, idx, len(models), selected.ai_model_name, selected.com_url,
+        async_type,
+        idx,
+        len(models),
+        selected.ai_model_name,
+        selected.com_url,
     )
     return selected
 
 
 async def increment_user_daily_usage(
-        db: AsyncSession,
-        user_id: str,
-        *,
-        calls: int = 1,
-        tokens: int = 0,
+    db: AsyncSession,
+    user_id: str,
+    *,
+    calls: int = 1,
+    tokens: int = 0,
 ) -> None:
     """当日调用次数与 token 数原子累加（user_daily_quota 表）.
 
@@ -116,12 +121,14 @@ async def increment_user_daily_usage(
     try:
         result = await db.execute(update(UserDailyQuota).where(*where).values(**values))
         if result.rowcount == 0:
-            db.add(UserDailyQuota(
-                user_id=uid,
-                quota_date=today,
-                call_count=call_delta,
-                total_tokens=token_delta,
-            ))
+            db.add(
+                UserDailyQuota(
+                    user_id=uid,
+                    quota_date=today,
+                    call_count=call_delta,
+                    total_tokens=token_delta,
+                )
+            )
         await db.commit()
     except IntegrityError:
         # 并发首次插入撞唯一键：另一事务已建好当天行，改为原子自增
@@ -191,9 +198,9 @@ async def record_token_usage(
     elif input_price_per_1m is not None or output_price_per_1m is not None:
         input_price = Decimal(str(input_price_per_1m or 0))
         output_price = Decimal(str(output_price_per_1m or 0))
-        cost_value = (
-            Decimal(prompt_tokens) * input_price + Decimal(completion_tokens) * output_price
-        ) / Decimal("1000000")
+        cost_value = (Decimal(prompt_tokens) * input_price + Decimal(completion_tokens) * output_price) / Decimal(
+            "1000000"
+        )
         cost_value = cost_value.quantize(Decimal("0.00000001"))
         cost_currency = (price_currency or "USD")[:8]
         cost_source = "estimate"
@@ -283,8 +290,12 @@ async def record_stream_usage_background(
     try:
         async with AsyncSessionLocal() as db:
             result = await record_token_usage(
-                db, user_id, model, purpose,
-                is_stream=True, usage=usage,
+                db,
+                user_id,
+                model,
+                purpose,
+                is_stream=True,
+                usage=usage,
                 feature_code=feature_code,
                 input_price_per_1m=input_price_per_1m,
                 output_price_per_1m=output_price_per_1m,
@@ -300,7 +311,8 @@ async def record_stream_usage_background(
             if project_id and result is not None:
                 try:
                     await project_manage_service.increment_project_usage(
-                        db, project_id,
+                        db,
+                        project_id,
                         project_currency=project_currency,
                         tokens=int(result.get("totalTokens") or 0),
                         cost=result.get("cost"),
@@ -311,7 +323,9 @@ async def record_stream_usage_background(
             if token_id:
                 try:
                     await project_manage_service.touch_token(
-                        db, token_id, last_used_at=token_last_used_at,
+                        db,
+                        token_id,
+                        last_used_at=token_last_used_at,
                     )
                 except Exception as e:
                     logger.warning("更新 Token 最后使用时间失败: token_id=%s error=%s", token_id, e)
@@ -330,9 +344,7 @@ async def get_effective_membership(
     if not user_id:
         return DEFAULT_LEVEL
 
-    result = await db.execute(
-        select(UserInfo.point_balance).where(UserInfo.user_id == user_id)
-    )
+    result = await db.execute(select(UserInfo.point_balance).where(UserInfo.user_id == user_id))
     row = result.first()
     if not row:
         return DEFAULT_LEVEL
@@ -342,14 +354,9 @@ async def get_effective_membership(
 
 async def get_today_call_count(db: AsyncSession, user_id: str) -> int:
     """查询用户今日 LLM 调用次数（限额口径，读 user_daily_quota 计数表）."""
-    stmt = (
-        select(UserDailyQuota.call_count)
-        .where(
-            UserDailyQuota.user_id == user_id,
-            UserDailyQuota.quota_date == date.today(),
-        )
+    stmt = select(UserDailyQuota.call_count).where(
+        UserDailyQuota.user_id == user_id,
+        UserDailyQuota.quota_date == date.today(),
     )
     result = await db.execute(stmt)
     return int(result.scalar() or 0)
-
-

@@ -1,4 +1,5 @@
 """渠道健康与路由配置管理控制器"""
+
 import logging
 
 from fastapi import APIRouter, Depends
@@ -33,9 +34,9 @@ async def list_routing(db: AsyncSession = Depends(get_db)):
 
 @router.put("/routing/{async_type}", dependencies=[Depends(require_permission(Perm.HEALTH_WRITE))])
 async def update_routing(
-        async_type: str,
-        data: RoutingConfigUpdate,
-        db: AsyncSession = Depends(get_db),
+    async_type: str,
+    data: RoutingConfigUpdate,
+    db: AsyncSession = Depends(get_db),
 ):
     """更新集群路由策略"""
     try:

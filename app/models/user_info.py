@@ -1,11 +1,14 @@
 """用户信息表（与 StarggleCom 共享数据库，只读映射）"""
-from sqlalchemy import Column, String, Text, TIMESTAMP, DateTime, Integer, text
+
+from sqlalchemy import TIMESTAMP, Column, DateTime, Integer, String, Text, text
 from sqlalchemy.sql import func
+
 from app.config.database import Base
 
 
 class UserInfo(Base):
     """用户个人信息表（与 StarggleCom 共用同一张表）"""
+
     __tablename__ = "user_info"
 
     user_id = Column(String(64), primary_key=True, nullable=False, comment="用户ID")
@@ -33,7 +36,9 @@ class UserInfo(Base):
     plan_id = Column(String(64), nullable=True, comment="支付渠道套餐ID（Creem 用）")
 
     created_at = Column(TIMESTAMP, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
-    updated_at = Column(TIMESTAMP, nullable=False, server_default=text("CURRENT_TIMESTAMP"), onupdate=func.current_timestamp())
+    updated_at = Column(
+        TIMESTAMP, nullable=False, server_default=text("CURRENT_TIMESTAMP"), onupdate=func.current_timestamp()
+    )
 
     def __repr__(self):
         return f"<UserInfo(user_id='{self.user_id}', user_name='{self.user_name}')>"

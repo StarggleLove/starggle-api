@@ -1,7 +1,9 @@
 # app/utils/SnowflakeIDGenerator.py
-import time
 import threading
-#主键获取
+import time
+
+# 主键获取
+
 
 class SnowflakeIDGenerator:
     def __init__(self, datacenter_id: int, worker_id: int, epoch: int = 1700000000000):
@@ -20,7 +22,7 @@ class SnowflakeIDGenerator:
 
         self.worker_id_shift = self.sequence_bits
         self.datacenter_id_shift = self.sequence_bits + self.worker_id_bits
-        self.timestamp_shift = (self.sequence_bits + self.worker_id_bits + self.datacenter_id_bits)
+        self.timestamp_shift = self.sequence_bits + self.worker_id_bits + self.datacenter_id_bits
 
         if not (0 <= datacenter_id <= self.max_datacenter_id):
             raise ValueError(f"datacenter_id must be 0..{self.max_datacenter_id}")
@@ -58,10 +60,12 @@ class SnowflakeIDGenerator:
                 self.sequence = 0
             self.last_timestamp = timestamp
 
-            return ((timestamp - self.epoch) << self.timestamp_shift) | \
-                   (self.datacenter_id << self.datacenter_id_shift) | \
-                   (self.worker_id << self.worker_id_shift) | \
-                   self.sequence
+            return (
+                ((timestamp - self.epoch) << self.timestamp_shift)
+                | (self.datacenter_id << self.datacenter_id_shift)
+                | (self.worker_id << self.worker_id_shift)
+                | self.sequence
+            )
 
     def next_id_str(self) -> str:
         """返回字符串形式，避免前端 JS 精度丢失"""

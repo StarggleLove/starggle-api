@@ -1,4 +1,5 @@
 """用户管理 业务逻辑层（管理端，与 StarggleCom 共享数据库）"""
+
 import logging
 from datetime import date
 
@@ -6,9 +7,9 @@ from sqlalchemy import desc, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config.membership import tier_of_balance
-from app.models.user_info import UserInfo
 from app.models.order_info import OrderInfo
 from app.models.user_daily_quota import UserDailyQuota
+from app.models.user_info import UserInfo
 from app.utils.SnowflakeIDGenerator import get_snowflake_id
 
 logger = logging.getLogger(__name__)
@@ -29,12 +30,14 @@ async def list_users(
     filters = []
     if keyword:
         like = f"%{keyword}%"
-        filters.append(or_(
-            UserInfo.user_id.ilike(like),
-            UserInfo.email.ilike(like),
-            UserInfo.user_name.ilike(like),
-            UserInfo.login_id.ilike(like),
-        ))
+        filters.append(
+            or_(
+                UserInfo.user_id.ilike(like),
+                UserInfo.email.ilike(like),
+                UserInfo.user_name.ilike(like),
+                UserInfo.login_id.ilike(like),
+            )
+        )
 
     count_stmt = select(func.count()).select_from(UserInfo)
     if filters:
@@ -70,8 +73,7 @@ async def reset_today_call_count(db: AsyncSession, user_id: str) -> int | None:
     )
     await db.commit()
     updated = int(result.rowcount or 0)
-    logger.info("重置今日调用次数（保留 token 计数与明细）: user_id=%s updated=%d",
-                user_id, updated)
+    logger.info("重置今日调用次数（保留 token 计数与明细）: user_id=%s updated=%d", user_id, updated)
     return updated
 
 
@@ -123,8 +125,13 @@ async def grant_points(
 
     await db.commit()
     await db.refresh(order)
-    logger.info("管理端手动充值积分: order_no=%s user_id=%s points=%s new_balance=%s",
-                order.order_no, user_id, points, user.point_balance)
+    logger.info(
+        "管理端手动充值积分: order_no=%s user_id=%s points=%s new_balance=%s",
+        order.order_no,
+        user_id,
+        points,
+        user.point_balance,
+    )
     return order, user
 
 
@@ -158,9 +165,7 @@ async def list_orders(
 
 async def user_exists(db: AsyncSession, user_id: str) -> bool:
     """用户是否存在于共享的 user_info 表（用于管理端提示孤儿策略）."""
-    result = await db.execute(
-        select(UserInfo.user_id).where(UserInfo.user_id == user_id)
-    )
+    result = await db.execute(select(UserInfo.user_id).where(UserInfo.user_id == user_id))
     return result.first() is not None
 
 

@@ -4,6 +4,7 @@
 com_name / com_url / api_key 三个冗余字段（调用链路直接读取，避免运行时联表），
 在提供商新增/更新时由本模块负责同步，模型新建/编辑时由模型服务回填。
 """
+
 import logging
 
 from sqlalchemy import delete, func, select, update
@@ -72,9 +73,9 @@ async def create_provider(db: AsyncSession, data: ProviderCreate) -> LlmProvider
 
 
 async def update_provider(
-        db: AsyncSession,
-        provider_id: str,
-        data: ProviderUpdate,
+    db: AsyncSession,
+    provider_id: str,
+    data: ProviderUpdate,
 ) -> LlmProviderInfo | None:
     """更新提供商，并把名称/地址/密钥级联同步到关联模型；不存在返回 None"""
     provider = await get_provider_by_id(db, provider_id)
@@ -122,10 +123,11 @@ async def delete_provider(db: AsyncSession, provider_id: str) -> tuple[bool, str
     if provider is None:
         return False, "提供商不存在"
 
-    count = (await db.execute(
-        select(func.count(ModelManageInfo.ai_model_id))
-        .where(ModelManageInfo.provider_id == provider_id)
-    )).scalar() or 0
+    count = (
+        await db.execute(
+            select(func.count(ModelManageInfo.ai_model_id)).where(ModelManageInfo.provider_id == provider_id)
+        )
+    ).scalar() or 0
     if count > 0:
         return False, f"该提供商下仍有 {count} 个模型，请先删除或迁移这些模型"
 

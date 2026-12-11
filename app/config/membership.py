@@ -6,16 +6,17 @@
 
 注意：改这里请同步改 StarggleCom/app/config/membership.py。
 """
-from typing import Any, Dict, List
+
+from typing import Any
 
 # 等级门槛（按 minBalance 从高到低匹配）
-POINT_TIERS: List[Dict[str, Any]] = [
+POINT_TIERS: list[dict[str, Any]] = [
     {"level": "senior", "levelName": "高级会员", "minBalance": 1000},
     {"level": "free", "levelName": "普通会员", "minBalance": 0},
 ]
 
 # 等级配置（dailyLimit 已退役，恒为 0=不限；保留字段兼容既有接口消费方）
-MEMBERSHIP_TIERS: Dict[str, Dict[str, Any]] = {
+MEMBERSHIP_TIERS: dict[str, dict[str, Any]] = {
     "senior": {
         "level": "senior",
         "levelName": "高级会员",
@@ -37,7 +38,7 @@ DEFAULT_LEVEL = "free"
 PAID_LEVELS = ("senior",)
 
 
-def tier_of_balance(balance: Any) -> Dict[str, Any]:
+def tier_of_balance(balance: Any) -> dict[str, Any]:
     """根据余额返回等级配置（负数/非数余额一律按 0 处理）"""
     try:
         balance = int(balance or 0)
@@ -49,6 +50,6 @@ def tier_of_balance(balance: Any) -> Dict[str, Any]:
     return MEMBERSHIP_TIERS[DEFAULT_LEVEL]
 
 
-def get_tier(level: str) -> Dict[str, Any]:
+def get_tier(level: str) -> dict[str, Any]:
     """获取等级配置，未知等级回落到普通会员"""
     return MEMBERSHIP_TIERS.get(level, MEMBERSHIP_TIERS[DEFAULT_LEVEL])

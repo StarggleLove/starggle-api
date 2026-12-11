@@ -4,10 +4,11 @@
 - 健康状态持久化在 channel_health_info；计数按天懒重置
 - 路由策略：round_robin / cost_first / latency_first
 """
+
 import asyncio
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import case, select, update
@@ -32,13 +33,13 @@ _DEFAULT_CONFIG = {
     "enabled": 1,
 }
 
-_rr_idx: dict[str, int] = {async_type: 0 for async_type in VALID_ASYNC_TYPES}
+_rr_idx: dict[str, int] = dict.fromkeys(VALID_ASYNC_TYPES, 0)
 _rr_lock = asyncio.Lock()
 
 
 def _utcnow() -> datetime:
     """当前 UTC 时间（naive，数据库列不带时区）."""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 @dataclass(frozen=True)
@@ -89,10 +90,7 @@ async def get_routing_config(db: AsyncSession, async_type: str) -> RoutingConfig
 async def list_routing_configs(db: AsyncSession) -> list[dict]:
     rows = (await db.execute(select(ClusterRoutingConfig))).scalars().all()
     by_cluster = {row.async_type: row for row in rows}
-    return [
-        _config_from_row(async_type, by_cluster.get(async_type)).to_dict()
-        for async_type in VALID_ASYNC_TYPES
-    ]
+    return [_config_from_row(async_type, by_cluster.get(async_type)).to_dict() for async_type in VALID_ASYNC_TYPES]
 
 
 async def update_routing_config(db: AsyncSession, async_type: str, data) -> RoutingConfig:
@@ -119,9 +117,9 @@ async def update_routing_config(db: AsyncSession, async_type: str, data) -> Rout
 async def get_health_map(db: AsyncSession, model_ids: list[str]) -> dict[str, ChannelHealthInfo]:
     if not model_ids:
         return {}
-    rows = (await db.execute(
-        select(ChannelHealthInfo).where(ChannelHealthInfo.model_id.in_(model_ids))
-    )).scalars().all()
+    rows = (
+        (await db.execute(select(ChannelHealthInfo).where(ChannelHealthInfo.model_id.in_(model_ids)))).scalars().all()
+    )
     return {row.model_id: row for row in rows}
 
 
@@ -157,18 +155,15 @@ async def _rotated(models: list[ModelManageInfo], async_type: str) -> list[Model
 def _unit_price(model: ModelManageInfo, output_ratio: float) -> Decimal | None:
     if model.input_price_per_1m is None or model.output_price_per_1m is None:
         return None
-    return (
-        Decimal(str(model.input_price_per_1m))
-        + Decimal(str(model.output_price_per_1m)) * Decimal(str(output_ratio))
-    )
+    return Decimal(str(model.input_price_per_1m)) + Decimal(str(model.output_price_per_1m)) * Decimal(str(output_ratio))
 
 
 async def plan_candidates(
-        db: AsyncSession,
-        models: list[ModelManageInfo],
-        async_type: str,
-        *,
-        exclude_ids: set[str] | None = None,
+    db: AsyncSession,
+    models: list[ModelManageInfo],
+    async_type: str,
+    *,
+    exclude_ids: set[str] | None = None,
 ) -> list[ModelManageInfo]:
     """按健康状态与策略返回尝试顺序，最多 1+retry_max 个（上限 3）."""
     if not models:
@@ -181,9 +176,7 @@ async def plan_candidates(
 
     if config.enabled:
         eligible = [
-            m for m in models
-            if m.ai_model_id not in exclude_ids
-            and _is_available(health_map.get(m.ai_model_id), now)
+            m for m in models if m.ai_model_id not in exclude_ids and _is_available(health_map.get(m.ai_model_id), now)
         ]
         if not eligible:
             # 全部熔断：仍然尝试，避免全渠道同时故障时直接失败
@@ -199,16 +192,20 @@ async def plan_candidates(
     eligible = await _rotated(eligible, async_type)
 
     if config.strategy == "cost_first":
-        eligible.sort(key=lambda m: (
-            0 if _unit_price(m, config.output_ratio) is not None else 1,
-            _unit_price(m, config.output_ratio) or Decimal(0),
-            _avg_latency(health_map.get(m.ai_model_id)) or float("inf"),
-        ))
+        eligible.sort(
+            key=lambda m: (
+                0 if _unit_price(m, config.output_ratio) is not None else 1,
+                _unit_price(m, config.output_ratio) or Decimal(0),
+                _avg_latency(health_map.get(m.ai_model_id)) or float("inf"),
+            )
+        )
     elif config.strategy == "latency_first":
-        eligible.sort(key=lambda m: (
-            0 if _avg_latency(health_map.get(m.ai_model_id)) is not None else 1,
-            _avg_latency(health_map.get(m.ai_model_id)) or float("inf"),
-        ))
+        eligible.sort(
+            key=lambda m: (
+                0 if _avg_latency(health_map.get(m.ai_model_id)) is not None else 1,
+                _avg_latency(health_map.get(m.ai_model_id)) or float("inf"),
+            )
+        )
 
     max_attempts = min(1 + max(0, config.retry_max), 3)
     return eligible[:max_attempts]
@@ -257,7 +254,8 @@ async def record_success(db: AsyncSession, model_id: str, latency_ms: float) -> 
         "latency_sum_ms": case((same_day, ChannelHealthInfo.latency_sum_ms + latency), else_=latency),
         "consecutive_failures": 0,
         "consecutive_successes": case(
-            (same_day, ChannelHealthInfo.consecutive_successes + 1), else_=1,
+            (same_day, ChannelHealthInfo.consecutive_successes + 1),
+            else_=1,
         ),
         "state": "closed",
         "cooldown_until": None,
@@ -265,7 +263,9 @@ async def record_success(db: AsyncSession, model_id: str, latency_ms: float) -> 
         "last_success_at": now,
     }
     await _apply_update_with_insert(
-        db, model_id, values,
+        db,
+        model_id,
+        values,
         {
             "stat_date": today,
             "success_count": 1,
@@ -280,13 +280,13 @@ async def record_success(db: AsyncSession, model_id: str, latency_ms: float) -> 
 
 
 async def record_failure(
-        db: AsyncSession,
-        model_id: str,
-        latency_ms: float,
-        error_tag: str,
-        *,
-        failure_threshold: int = 5,
-        cooldown_seconds: int = 60,
+    db: AsyncSession,
+    model_id: str,
+    latency_ms: float,
+    error_tag: str,
+    *,
+    failure_threshold: int = 5,
+    cooldown_seconds: int = 60,
 ) -> None:
     now = _utcnow()
     today = date.today()
@@ -297,14 +297,17 @@ async def record_failure(
         "failure_count": case((same_day, ChannelHealthInfo.failure_count + 1), else_=1),
         "latency_sum_ms": case((same_day, ChannelHealthInfo.latency_sum_ms), else_=0),
         "consecutive_failures": case(
-            (same_day, ChannelHealthInfo.consecutive_failures + 1), else_=1,
+            (same_day, ChannelHealthInfo.consecutive_failures + 1),
+            else_=1,
         ),
         "consecutive_successes": 0,
         "last_error": (error_tag or "unknown")[:200],
         "last_failure_at": now,
     }
     await _apply_update_with_insert(
-        db, model_id, values,
+        db,
+        model_id,
+        values,
         {
             "stat_date": today,
             "success_count": 0,
@@ -360,11 +363,17 @@ async def reset_channel(db: AsyncSession, model_id: str) -> bool:
 
 
 async def get_health_overview(db: AsyncSession) -> dict:
-    models = (await db.execute(
-        select(ModelManageInfo)
-        .where(ModelManageInfo.is_using == "1")
-        .order_by(ModelManageInfo.async_type, ModelManageInfo.ai_model_name)
-    )).scalars().all()
+    models = (
+        (
+            await db.execute(
+                select(ModelManageInfo)
+                .where(ModelManageInfo.is_using == "1")
+                .order_by(ModelManageInfo.async_type, ModelManageInfo.ai_model_name)
+            )
+        )
+        .scalars()
+        .all()
+    )
     health_map = await get_health_map(db, [m.ai_model_id for m in models])
     now = _utcnow()
 
@@ -398,22 +407,24 @@ async def get_health_overview(db: AsyncSession) -> dict:
         else:
             bucket["halfOpen"] += 1
 
-        channels.append({
-            "modelId": model.ai_model_id,
-            "modelName": model.ai_model_name,
-            "providerName": model.com_name,
-            "asyncType": model.async_type,
-            "state": state,
-            "todaySuccess": successes,
-            "todayFailure": failures,
-            "successRate": round(successes * 100.0 / total, 1) if total else None,
-            "avgLatencyMs": round(avg_latency, 1) if avg_latency is not None else None,
-            "consecutiveFailures": int(health.consecutive_failures or 0) if health else 0,
-            "cooldownRemainingSeconds": cooldown_remaining,
-            "lastError": health.last_error if health else None,
-            "lastSuccessAt": health.last_success_at.isoformat() if health and health.last_success_at else None,
-            "lastFailureAt": health.last_failure_at.isoformat() if health and health.last_failure_at else None,
-        })
+        channels.append(
+            {
+                "modelId": model.ai_model_id,
+                "modelName": model.ai_model_name,
+                "providerName": model.com_name,
+                "asyncType": model.async_type,
+                "state": state,
+                "todaySuccess": successes,
+                "todayFailure": failures,
+                "successRate": round(successes * 100.0 / total, 1) if total else None,
+                "avgLatencyMs": round(avg_latency, 1) if avg_latency is not None else None,
+                "consecutiveFailures": int(health.consecutive_failures or 0) if health else 0,
+                "cooldownRemainingSeconds": cooldown_remaining,
+                "lastError": health.last_error if health else None,
+                "lastSuccessAt": health.last_success_at.isoformat() if health and health.last_success_at else None,
+                "lastFailureAt": health.last_failure_at.isoformat() if health and health.last_failure_at else None,
+            }
+        )
 
     return {
         "clusters": list(cluster_map.values()),

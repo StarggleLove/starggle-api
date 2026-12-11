@@ -6,9 +6,10 @@
 - 允许欠费：余额可扣成负数；余额为负时由 ``precheck`` 拦截下一次生成；
 - 结算幂等：``generation_billing.diamonds_charged`` 记录累计目标值，重复/增量结算只扣差额。
 """
+
 import logging
 from datetime import date, datetime, timedelta
-from decimal import Decimal, ROUND_CEILING
+from decimal import ROUND_CEILING, Decimal
 
 from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
@@ -69,9 +70,9 @@ async def _ensure_ledger(db: AsyncSession, generation_id: str, user_id: str) -> 
 
 
 async def settle_generation(
-        db: AsyncSession,
-        user_id: str,
-        generation_id: str,
+    db: AsyncSession,
+    user_id: str,
+    generation_id: str,
 ) -> dict | None:
     """结算一次生成的钻石消耗（幂等，可重复调用补扣）。
 
@@ -87,11 +88,9 @@ async def settle_generation(
     await _ensure_ledger(db, gid, uid)
 
     # 锁台账行：同一 generation_id 的并发结算串行化
-    ledger = (await db.execute(
-        select(GenerationBilling)
-        .where(GenerationBilling.generation_id == gid)
-        .with_for_update()
-    )).scalar_one_or_none()
+    ledger = (
+        await db.execute(select(GenerationBilling).where(GenerationBilling.generation_id == gid).with_for_update())
+    ).scalar_one_or_none()
     if ledger is None:
         return None
 
@@ -101,16 +100,18 @@ async def settle_generation(
         UserTokenInfo.cost_currency.is_(None),
         func.upper(UserTokenInfo.cost_currency) == "USD",
     )
-    row = (await db.execute(
-        select(
-            func.count(UserTokenInfo.id),
-            func.coalesce(func.sum(UserTokenInfo.total_tokens), 0),
-            func.coalesce(func.sum(case((usd_cost, UserTokenInfo.estimated_cost), else_=0)), 0),
-        ).where(
-            UserTokenInfo.user_id == uid,
-            UserTokenInfo.generation_id == gid,
+    row = (
+        await db.execute(
+            select(
+                func.count(UserTokenInfo.id),
+                func.coalesce(func.sum(UserTokenInfo.total_tokens), 0),
+                func.coalesce(func.sum(case((usd_cost, UserTokenInfo.estimated_cost), else_=0)), 0),
+            ).where(
+                UserTokenInfo.user_id == uid,
+                UserTokenInfo.generation_id == gid,
+            )
         )
-    )).one()
+    ).one()
     call_count = int(row[0] or 0)
     total_tokens = int(row[1] or 0)
     cost = Decimal(str(row[2] or 0))
@@ -120,24 +121,26 @@ async def settle_generation(
     delta = max(0, target - already)
 
     if delta > 0:
-        non_usd = (await db.execute(
-            select(func.count(UserTokenInfo.id)).where(
-                UserTokenInfo.user_id == uid,
-                UserTokenInfo.generation_id == gid,
-                UserTokenInfo.cost_currency.isnot(None),
-                func.upper(UserTokenInfo.cost_currency) != "USD",
+        non_usd = (
+            await db.execute(
+                select(func.count(UserTokenInfo.id)).where(
+                    UserTokenInfo.user_id == uid,
+                    UserTokenInfo.generation_id == gid,
+                    UserTokenInfo.cost_currency.isnot(None),
+                    func.upper(UserTokenInfo.cost_currency) != "USD",
+                )
             )
-        )).scalar()
+        ).scalar()
         if non_usd:
             logger.warning(
                 "结算跳过非 USD 成本行: user=%s generation=%s rows=%s"
                 "（model_manage_info.price_currency 需配置为 USD 才会计入钻石）",
-                uid, gid, non_usd,
+                uid,
+                gid,
+                non_usd,
             )
 
-    balance_row = (await db.execute(
-        select(UserInfo.point_balance).where(UserInfo.user_id == uid)
-    )).first()
+    balance_row = (await db.execute(select(UserInfo.point_balance).where(UserInfo.user_id == uid))).first()
     if balance_row is None:
         logger.warning("结算跳过：用户不存在 user_id=%s generation_id=%s", uid, gid)
         await db.rollback()
@@ -146,9 +149,7 @@ async def settle_generation(
     if delta > 0:
         # 允许欠费：不设余额下限
         await db.execute(
-            update(UserInfo)
-            .where(UserInfo.user_id == uid)
-            .values(point_balance=UserInfo.point_balance - delta)
+            update(UserInfo).where(UserInfo.user_id == uid).values(point_balance=UserInfo.point_balance - delta)
         )
 
     ledger.call_count = call_count
@@ -158,15 +159,18 @@ async def settle_generation(
     ledger.settled_at = datetime.now()
     await db.commit()
 
-    balance = (await db.execute(
-        select(UserInfo.point_balance).where(UserInfo.user_id == uid)
-    )).scalar()
+    balance = (await db.execute(select(UserInfo.point_balance).where(UserInfo.user_id == uid))).scalar()
 
     logger.info(
-        "钻石结算: user=%s generation=%s calls=%d tokens=%d cost=%.8f "
-        "diamonds=+%d(total=%d) balance=%s",
-        uid, gid, call_count, total_tokens, float(cost), delta,
-        ledger.diamonds_charged, balance,
+        "钻石结算: user=%s generation=%s calls=%d tokens=%d cost=%.8f diamonds=+%d(total=%d) balance=%s",
+        uid,
+        gid,
+        call_count,
+        total_tokens,
+        float(cost),
+        delta,
+        ledger.diamonds_charged,
+        balance,
     )
     return {
         "generationId": gid,
@@ -178,10 +182,10 @@ async def settle_generation(
 
 
 async def settle_open_generations(
-        db: AsyncSession,
-        user_id: str,
-        *,
-        limit: int = OPEN_SETTLE_LIMIT,
+    db: AsyncSession,
+    user_id: str,
+    *,
+    limit: int = OPEN_SETTLE_LIMIT,
 ) -> int:
     """回补结算该用户最近的生成（应用侧漏结算/进程中断/后台链迟到用量兜底）。
 
@@ -192,18 +196,24 @@ async def settle_open_generations(
     if not uid:
         return 0
 
-    generation_ids = (await db.execute(
-        select(UserTokenInfo.generation_id)
-        .where(
-            UserTokenInfo.user_id == uid,
-            UserTokenInfo.generation_id.isnot(None),
-            UserTokenInfo.generation_id != "",
-            UserTokenInfo.record_date >= date.today() - timedelta(days=OPEN_SETTLE_LOOKBACK_DAYS),
+    generation_ids = (
+        (
+            await db.execute(
+                select(UserTokenInfo.generation_id)
+                .where(
+                    UserTokenInfo.user_id == uid,
+                    UserTokenInfo.generation_id.isnot(None),
+                    UserTokenInfo.generation_id != "",
+                    UserTokenInfo.record_date >= date.today() - timedelta(days=OPEN_SETTLE_LOOKBACK_DAYS),
+                )
+                .group_by(UserTokenInfo.generation_id)
+                .order_by(func.max(UserTokenInfo.created_at).desc())
+                .limit(limit)
+            )
         )
-        .group_by(UserTokenInfo.generation_id)
-        .order_by(func.max(UserTokenInfo.created_at).desc())
-        .limit(limit)
-    )).scalars().all()
+        .scalars()
+        .all()
+    )
 
     settled = 0
     for gid in generation_ids:
@@ -211,7 +221,7 @@ async def settle_open_generations(
             result = await settle_generation(db, uid, gid)
             if result is not None:
                 settled += 1
-        except Exception as e:  # noqa: BLE001 - 单条结算失败不阻断预检
+        except Exception as e:
             await db.rollback()
             logger.warning("回补结算失败: user=%s generation=%s error=%s", uid, gid, e)
     return settled
@@ -227,15 +237,12 @@ async def precheck(db: AsyncSession, user_id: str) -> dict:
         return {"userId": "", "balance": 0, "blocked": False, "message": ""}
 
     settled = await settle_open_generations(db, uid)
-    balance = (await db.execute(
-        select(UserInfo.point_balance).where(UserInfo.user_id == uid)
-    )).scalar()
+    balance = (await db.execute(select(UserInfo.point_balance).where(UserInfo.user_id == uid))).scalar()
 
     if balance is None:
         # 用户不存在（网关只读共享表）：按 0 放行，由后续结算自然处理
         logger.warning("钻石预检：用户不存在 user_id=%s", uid)
-        return {"userId": uid, "balance": 0, "blocked": False,
-                "message": "", "settled": settled}
+        return {"userId": uid, "balance": 0, "blocked": False, "message": "", "settled": settled}
 
     balance = int(balance or 0)
     blocked = balance < 0
@@ -243,7 +250,6 @@ async def precheck(db: AsyncSession, user_id: str) -> dict:
         "userId": uid,
         "balance": balance,
         "blocked": blocked,
-        "message": (f"钻石余额不足（当前 {balance} 钻），请充值后再生成"
-                    if blocked else ""),
+        "message": (f"钻石余额不足（当前 {balance} 钻），请充值后再生成" if blocked else ""),
         "settled": settled,
     }

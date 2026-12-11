@@ -4,6 +4,7 @@
 - user_daily_quota：每次 LLM 调用的计数，用于「调用次数」
 - user_token_info：每次调用的 token 明细，用于 token 用量 / 按模型统计 / 调用记录
 """
+
 import logging
 from datetime import date, timedelta
 
@@ -53,35 +54,38 @@ async def get_usage_overview(
     if project_id:
         base_conditions.append(UserTokenInfo.project_id == project_id)
 
-    token_rows = (await db.execute(
-        select(
-            UserTokenInfo.record_date,
-            func.count(UserTokenInfo.id),
-            func.coalesce(func.sum(UserTokenInfo.prompt_tokens), 0),
-            func.coalesce(func.sum(UserTokenInfo.completion_tokens), 0),
-            func.coalesce(func.sum(UserTokenInfo.total_tokens), 0),
-            func.coalesce(func.sum(UserTokenInfo.prompt_cache_hit_tokens), 0),
-            func.sum(UserTokenInfo.estimated_cost),
+    token_rows = (
+        await db.execute(
+            select(
+                UserTokenInfo.record_date,
+                func.count(UserTokenInfo.id),
+                func.coalesce(func.sum(UserTokenInfo.prompt_tokens), 0),
+                func.coalesce(func.sum(UserTokenInfo.completion_tokens), 0),
+                func.coalesce(func.sum(UserTokenInfo.total_tokens), 0),
+                func.coalesce(func.sum(UserTokenInfo.prompt_cache_hit_tokens), 0),
+                func.sum(UserTokenInfo.estimated_cost),
+            )
+            .where(*base_conditions)
+            .group_by(UserTokenInfo.record_date)
         )
-        .where(*base_conditions)
-        .group_by(UserTokenInfo.record_date)
-    )).all()
+    ).all()
 
     quota_rows = []
     if not project_id:
-        quota_rows = (await db.execute(
-            select(
-                UserDailyQuota.quota_date,
-                func.coalesce(func.sum(UserDailyQuota.call_count), 0),
+        quota_rows = (
+            await db.execute(
+                select(
+                    UserDailyQuota.quota_date,
+                    func.coalesce(func.sum(UserDailyQuota.call_count), 0),
+                )
+                .where(UserDailyQuota.quota_date >= start)
+                .group_by(UserDailyQuota.quota_date)
             )
-            .where(UserDailyQuota.quota_date >= start)
-            .group_by(UserDailyQuota.quota_date)
-        )).all()
+        ).all()
 
-    user_count = (await db.execute(
-        select(func.count(func.distinct(UserTokenInfo.user_id)))
-        .where(*base_conditions)
-    )).scalar() or 0
+    user_count = (
+        await db.execute(select(func.count(func.distinct(UserTokenInfo.user_id))).where(*base_conditions))
+    ).scalar() or 0
 
     token_map = {
         row[0]: {
@@ -100,31 +104,35 @@ async def get_usage_overview(
     cursor = start
     while cursor <= date.today():
         token = token_map.get(cursor, {})
-        daily.append({
-            "date": cursor.isoformat(),
-            "calls": token.get("requests", 0) if project_id else quota_map.get(cursor, 0),
-            "requests": token.get("requests", 0),
-            "promptTokens": token.get("promptTokens", 0),
-            "completionTokens": token.get("completionTokens", 0),
-            "totalTokens": token.get("totalTokens", 0),
-            "cost": token.get("cost"),
-        })
+        daily.append(
+            {
+                "date": cursor.isoformat(),
+                "calls": token.get("requests", 0) if project_id else quota_map.get(cursor, 0),
+                "requests": token.get("requests", 0),
+                "promptTokens": token.get("promptTokens", 0),
+                "completionTokens": token.get("completionTokens", 0),
+                "totalTokens": token.get("totalTokens", 0),
+                "cost": token.get("cost"),
+            }
+        )
         cursor += timedelta(days=1)
 
-    model_rows = (await db.execute(
-        select(
-            UserTokenInfo.model,
-            func.count(UserTokenInfo.id),
-            func.coalesce(func.sum(UserTokenInfo.prompt_tokens), 0),
-            func.coalesce(func.sum(UserTokenInfo.completion_tokens), 0),
-            func.coalesce(func.sum(UserTokenInfo.total_tokens), 0),
-            func.sum(UserTokenInfo.estimated_cost),
+    model_rows = (
+        await db.execute(
+            select(
+                UserTokenInfo.model,
+                func.count(UserTokenInfo.id),
+                func.coalesce(func.sum(UserTokenInfo.prompt_tokens), 0),
+                func.coalesce(func.sum(UserTokenInfo.completion_tokens), 0),
+                func.coalesce(func.sum(UserTokenInfo.total_tokens), 0),
+                func.sum(UserTokenInfo.estimated_cost),
+            )
+            .where(*base_conditions)
+            .group_by(UserTokenInfo.model)
+            .order_by(func.coalesce(func.sum(UserTokenInfo.total_tokens), 0).desc())
+            .limit(20)
         )
-        .where(*base_conditions)
-        .group_by(UserTokenInfo.model)
-        .order_by(func.coalesce(func.sum(UserTokenInfo.total_tokens), 0).desc())
-        .limit(20)
-    )).all()
+    ).all()
 
     by_model = [
         {
@@ -144,20 +152,22 @@ async def get_usage_overview(
         dims = list(_DEFAULT_GROUP_BY)
 
     columns = [_GROUP_DIMENSIONS[d][0] for d in dims]
-    grouped_rows = (await db.execute(
-        select(
-            *columns,
-            func.count(UserTokenInfo.id),
-            func.coalesce(func.sum(UserTokenInfo.prompt_tokens), 0),
-            func.coalesce(func.sum(UserTokenInfo.completion_tokens), 0),
-            func.coalesce(func.sum(UserTokenInfo.total_tokens), 0),
-            func.sum(UserTokenInfo.estimated_cost),
+    grouped_rows = (
+        await db.execute(
+            select(
+                *columns,
+                func.count(UserTokenInfo.id),
+                func.coalesce(func.sum(UserTokenInfo.prompt_tokens), 0),
+                func.coalesce(func.sum(UserTokenInfo.completion_tokens), 0),
+                func.coalesce(func.sum(UserTokenInfo.total_tokens), 0),
+                func.sum(UserTokenInfo.estimated_cost),
+            )
+            .where(*base_conditions)
+            .group_by(*columns)
+            .order_by(func.coalesce(func.sum(UserTokenInfo.total_tokens), 0).desc())
+            .limit(100)
         )
-        .where(*base_conditions)
-        .group_by(*columns)
-        .order_by(func.coalesce(func.sum(UserTokenInfo.total_tokens), 0).desc())
-        .limit(100)
-    )).all()
+    ).all()
 
     grouped = []
     for row in grouped_rows:
@@ -172,13 +182,15 @@ async def get_usage_overview(
             else:
                 value = value or "-"
             item[key] = value
-        item.update({
-            "calls": int(row[-5] or 0),
-            "promptTokens": int(row[-4] or 0),
-            "completionTokens": int(row[-3] or 0),
-            "totalTokens": int(row[-2] or 0),
-            "cost": None if row[-1] is None else float(row[-1]),
-        })
+        item.update(
+            {
+                "calls": int(row[-5] or 0),
+                "promptTokens": int(row[-4] or 0),
+                "completionTokens": int(row[-3] or 0),
+                "totalTokens": int(row[-2] or 0),
+                "cost": None if row[-1] is None else float(row[-1]),
+            }
+        )
         grouped.append(item)
 
     total_tokens = sum(d["totalTokens"] for d in daily)
@@ -243,13 +255,13 @@ def _record_to_dict(row: UserTokenInfo) -> dict:
 
 
 def _record_conditions(
-        *,
-        project_id: str = "",
-        user_id: str = "",
-        model: str = "",
-        purpose: str = "",
-        start_date: str = "",
-        end_date: str = "",
+    *,
+    project_id: str = "",
+    user_id: str = "",
+    model: str = "",
+    purpose: str = "",
+    start_date: str = "",
+    end_date: str = "",
 ) -> list:
     conditions = []
     if project_id:
@@ -270,57 +282,73 @@ def _record_conditions(
 
 
 async def list_call_records(
-        db: AsyncSession,
-        page: int = 1,
-        page_size: int = _DEFAULT_PAGE_SIZE,
-        project_id: str = "",
-        user_id: str = "",
-        model: str = "",
-        purpose: str = "",
-        start_date: str = "",
-        end_date: str = "",
+    db: AsyncSession,
+    page: int = 1,
+    page_size: int = _DEFAULT_PAGE_SIZE,
+    project_id: str = "",
+    user_id: str = "",
+    model: str = "",
+    purpose: str = "",
+    start_date: str = "",
+    end_date: str = "",
 ) -> tuple[list[dict], int]:
     """调用记录分页列表（user_token_info 明细）"""
     page = max(page, 1)
     page_size = max(1, min(page_size, _MAX_PAGE_SIZE))
     conditions = _record_conditions(
-        project_id=project_id, user_id=user_id, model=model, purpose=purpose,
-        start_date=start_date, end_date=end_date,
+        project_id=project_id,
+        user_id=user_id,
+        model=model,
+        purpose=purpose,
+        start_date=start_date,
+        end_date=end_date,
     )
 
-    total = (await db.execute(
-        select(func.count(UserTokenInfo.id)).where(*conditions)
-    )).scalar() or 0
+    total = (await db.execute(select(func.count(UserTokenInfo.id)).where(*conditions))).scalar() or 0
 
-    rows = (await db.execute(
-        select(UserTokenInfo)
-        .where(*conditions)
-        .order_by(UserTokenInfo.id.desc())
-        .offset((page - 1) * page_size)
-        .limit(page_size)
-    )).scalars().all()
+    rows = (
+        (
+            await db.execute(
+                select(UserTokenInfo)
+                .where(*conditions)
+                .order_by(UserTokenInfo.id.desc())
+                .offset((page - 1) * page_size)
+                .limit(page_size)
+            )
+        )
+        .scalars()
+        .all()
+    )
 
     return [_record_to_dict(row) for row in rows], int(total)
 
 
 async def export_call_records(
-        db: AsyncSession,
-        *,
-        project_id: str = "",
-        start_date: str = "",
-        end_date: str = "",
-        limit: int = 20000,
+    db: AsyncSession,
+    *,
+    project_id: str = "",
+    start_date: str = "",
+    end_date: str = "",
+    limit: int = 20000,
 ) -> list[dict]:
     """导出调用记录（CSV 用，最多 2 万行）."""
     conditions = _record_conditions(
-        project_id=project_id, start_date=start_date, end_date=end_date,
+        project_id=project_id,
+        start_date=start_date,
+        end_date=end_date,
     )
-    rows = (await db.execute(
-        select(UserTokenInfo)
-        .where(*conditions)
-        .order_by(UserTokenInfo.id.desc())
-        .limit(max(1, min(limit, 20000)))
-    )).scalars().all()
+    rows = (
+        (
+            await db.execute(
+                select(UserTokenInfo)
+                .where(*conditions)
+                .order_by(UserTokenInfo.id.desc())
+                .limit(max(1, min(limit, 20000)))
+            )
+        )
+        .scalars()
+        .all()
+    )
     return [_record_to_dict(row) for row in rows]
 
 
@@ -330,11 +358,7 @@ async def cleanup_old_records(db: AsyncSession, retention_days: int) -> int:
     if days <= 0:
         return 0
     cutoff = date.today() - timedelta(days=days)
-    result = await db.execute(
-        delete(UserTokenInfo).where(UserTokenInfo.record_date < cutoff)
-    )
-    await db.execute(
-        delete(UserDailyQuota).where(UserDailyQuota.quota_date < cutoff)
-    )
+    result = await db.execute(delete(UserTokenInfo).where(UserTokenInfo.record_date < cutoff))
+    await db.execute(delete(UserDailyQuota).where(UserDailyQuota.quota_date < cutoff))
     await db.commit()
     return int(result.rowcount or 0)

@@ -1,4 +1,5 @@
 """business-sync 项目管理与渠道健康 API 冒烟测试"""
+
 from app.schemas.model_manage import ModelManageCreate
 from app.services import model_manage_service
 from tests_business.base import BusinessGatewayTestCase
@@ -22,7 +23,8 @@ class BusinessAdminApiTest(BusinessGatewayTestCase):
         self.assertTrue(resp.json()["data"]["token"].startswith("sk-gw-"))
 
         resp = await self.client.get(
-            "/api/v1/project-manage/projects", params={"keyword": "API"},
+            "/api/v1/project-manage/projects",
+            params={"keyword": "API"},
         )
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json()["data"]["total"], 1)
@@ -49,18 +51,39 @@ class BusinessAdminApiTest(BusinessGatewayTestCase):
     async def test_model_copy_batch_order(self):
         """复制模型沿用源批次，列表中副本紧跟源模型；新批次排在最前。"""
         async with self.Session() as db:
-            source = await model_manage_service.create_model(db, ModelManageCreate(
-                ai_model_name="copy-src", com_name="mock", com_url="https://mock/v1",
-                api_key="k", is_using="1", batch_no=1000,
-            ))
-            copied = await model_manage_service.create_model(db, ModelManageCreate(
-                ai_model_name="copy-src", com_name="mock", com_url="https://mock/v1",
-                api_key="k", is_using="1", batch_no=1000,
-            ))
-            newer = await model_manage_service.create_model(db, ModelManageCreate(
-                ai_model_name="newer", com_name="mock", com_url="https://mock/v1",
-                api_key="k", is_using="1", batch_no=2000,
-            ))
+            source = await model_manage_service.create_model(
+                db,
+                ModelManageCreate(
+                    ai_model_name="copy-src",
+                    com_name="mock",
+                    com_url="https://mock/v1",
+                    api_key="k",
+                    is_using="1",
+                    batch_no=1000,
+                ),
+            )
+            copied = await model_manage_service.create_model(
+                db,
+                ModelManageCreate(
+                    ai_model_name="copy-src",
+                    com_name="mock",
+                    com_url="https://mock/v1",
+                    api_key="k",
+                    is_using="1",
+                    batch_no=1000,
+                ),
+            )
+            newer = await model_manage_service.create_model(
+                db,
+                ModelManageCreate(
+                    ai_model_name="newer",
+                    com_name="mock",
+                    com_url="https://mock/v1",
+                    api_key="k",
+                    is_using="1",
+                    batch_no=2000,
+                ),
+            )
             rows = await model_manage_service.get_model_list(db)
 
         ids = [m.ai_model_id for m in rows]

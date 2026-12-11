@@ -4,6 +4,7 @@
 - 用量口径：user_daily_quota.total_tokens 按天累计，月用量 = 当月求和；
 - 与项目配额保持同样的软限额语义：请求前 used >= limit 才拒绝。
 """
+
 import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -46,7 +47,7 @@ class UserUsageSnapshot:
 
 def normalize_user_id(user_id: str | None) -> str:
     """统一 64 字符上限，保证策略、计数、明细三处 key 一致."""
-    return (user_id or "")[: _USER_ID_MAX_LEN]
+    return (user_id or "")[:_USER_ID_MAX_LEN]
 
 
 async def get_quota_policy(db: AsyncSession, user_id: str) -> UserQuotaPolicy | None:
@@ -58,15 +59,14 @@ async def get_quota_policy(db: AsyncSession, user_id: str) -> UserQuotaPolicy | 
 
 
 async def get_quota_policy_map(
-        db: AsyncSession, user_ids: Iterable[str],
+    db: AsyncSession,
+    user_ids: Iterable[str],
 ) -> dict[str, UserQuotaPolicy]:
     """批量查询用户策略（管理端列表用，避免 N+1）."""
     ids = [normalize_user_id(uid) for uid in user_ids if uid]
     if not ids:
         return {}
-    rows = (await db.execute(
-        select(UserQuotaPolicy).where(UserQuotaPolicy.user_id.in_(ids))
-    )).scalars().all()
+    rows = (await db.execute(select(UserQuotaPolicy).where(UserQuotaPolicy.user_id.in_(ids)))).scalars().all()
     return {row.user_id: row for row in rows}
 
 
@@ -85,13 +85,13 @@ def has_token_limits(policy: UserQuotaPolicy | None) -> bool:
 
 
 async def upsert_quota_policy(
-        db: AsyncSession,
-        user_id: str,
-        *,
-        daily_token_limit: int | None,
-        monthly_token_limit: int | None,
-        access_status: str = STATUS_ACTIVE,
-        remark: str | None = None,
+    db: AsyncSession,
+    user_id: str,
+    *,
+    daily_token_limit: int | None,
+    monthly_token_limit: int | None,
+    access_status: str = STATUS_ACTIVE,
+    remark: str | None = None,
 ) -> UserQuotaPolicy:
     """新增或更新用户策略（管理端保存）.
 
@@ -132,13 +132,17 @@ async def upsert_quota_policy(
     await db.refresh(policy)
     logger.info(
         "保存用户配额策略: user_id=%s daily=%s monthly=%s status=%s",
-        uid, daily_token_limit, monthly_token_limit, status,
+        uid,
+        daily_token_limit,
+        monthly_token_limit,
+        status,
     )
     return policy
 
 
 async def _load_month_rows(
-        db: AsyncSession, user_ids: list[str],
+    db: AsyncSession,
+    user_ids: list[str],
 ) -> tuple[date, list[tuple[str, date, int, int]]]:
     """查询指定用户当月（自然月）每日计数行；月用量按需在内存求和.
 
@@ -146,18 +150,20 @@ async def _load_month_rows(
     """
     today = date.today()
     month_start = today.replace(day=1)
-    rows = (await db.execute(
-        select(
-            UserDailyQuota.user_id,
-            UserDailyQuota.quota_date,
-            UserDailyQuota.call_count,
-            UserDailyQuota.total_tokens,
-        ).where(
-            UserDailyQuota.user_id.in_(user_ids),
-            UserDailyQuota.quota_date >= month_start,
-            UserDailyQuota.quota_date <= today,
+    rows = (
+        await db.execute(
+            select(
+                UserDailyQuota.user_id,
+                UserDailyQuota.quota_date,
+                UserDailyQuota.call_count,
+                UserDailyQuota.total_tokens,
+            ).where(
+                UserDailyQuota.user_id.in_(user_ids),
+                UserDailyQuota.quota_date >= month_start,
+                UserDailyQuota.quota_date <= today,
+            )
         )
-    )).all()
+    ).all()
     return today, list(rows)
 
 
@@ -182,7 +188,8 @@ def _aggregate(user_id: str, rows: list, today: date) -> UserUsageSnapshot:
 
 
 async def get_user_usage_snapshot(
-        db: AsyncSession, user_id: str,
+    db: AsyncSession,
+    user_id: str,
 ) -> UserUsageSnapshot:
     """单个用户的当日/当月用量快照."""
     uid = normalize_user_id(user_id)
@@ -193,7 +200,8 @@ async def get_user_usage_snapshot(
 
 
 async def get_usage_snapshot_map(
-        db: AsyncSession, user_ids: Iterable[str],
+    db: AsyncSession,
+    user_ids: Iterable[str],
 ) -> dict[str, UserUsageSnapshot]:
     """批量查询用户用量快照（管理端列表用，避免 N+1）."""
     ids = [normalize_user_id(uid) for uid in user_ids if uid]
@@ -204,16 +212,20 @@ async def get_usage_snapshot_map(
 
 
 def check_user_token_limits(
-        policy: UserQuotaPolicy | None, snapshot: UserUsageSnapshot,
+    policy: UserQuotaPolicy | None,
+    snapshot: UserUsageSnapshot,
 ) -> None:
     """超限抛 UserTokenQuotaError；NULL=不限，0=禁止（与项目配额一致）."""
     if policy is None:
         return
     checks = (
-        ("Daily token quota exceeded", "daily_token_quota_exceeded",
-         policy.daily_token_limit, snapshot.today_tokens),
-        ("Monthly token quota exceeded", "monthly_token_quota_exceeded",
-         policy.monthly_token_limit, snapshot.month_tokens),
+        ("Daily token quota exceeded", "daily_token_quota_exceeded", policy.daily_token_limit, snapshot.today_tokens),
+        (
+            "Monthly token quota exceeded",
+            "monthly_token_quota_exceeded",
+            policy.monthly_token_limit,
+            snapshot.month_tokens,
+        ),
     )
     for label, code, limit, used in checks:
         if limit is None:

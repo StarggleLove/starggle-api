@@ -10,6 +10,7 @@
 权限使用 ``资源:动作`` 字符串表示，后端按接口逐项校验；前端按钮显隐只是
 体验优化，真正的安全边界在服务端。
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -62,17 +63,20 @@ class Perm:
 
 
 # 所有角色都有的只读权限
-_READ_ONLY: frozenset[str] = frozenset({
-    Perm.USAGE_READ,
-    Perm.CALLS_READ,
-    Perm.PROVIDERS_READ,
-    Perm.MODELS_READ,
-    Perm.PROJECTS_READ,
-    Perm.HEALTH_READ,
-})
+_READ_ONLY: frozenset[str] = frozenset(
+    {
+        Perm.USAGE_READ,
+        Perm.CALLS_READ,
+        Perm.PROVIDERS_READ,
+        Perm.MODELS_READ,
+        Perm.PROJECTS_READ,
+        Perm.HEALTH_READ,
+    }
+)
 
 _PERMISSIONS: dict[Role, frozenset[str]] = {
-    Role.ADMIN: _READ_ONLY | {
+    Role.ADMIN: _READ_ONLY
+    | {
         Perm.PROVIDERS_WRITE,
         Perm.PROVIDERS_DELETE,
         Perm.MODELS_WRITE,
@@ -84,7 +88,8 @@ _PERMISSIONS: dict[Role, frozenset[str]] = {
         Perm.HEALTH_WRITE,
         Perm.SECRETS_READ,
     },
-    Role.OPERATOR: _READ_ONLY | {
+    Role.OPERATOR: _READ_ONLY
+    | {
         Perm.PROVIDERS_WRITE,
         Perm.MODELS_WRITE,
         Perm.MODELS_DELETE,

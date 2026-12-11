@@ -7,6 +7,7 @@
 - PUT /user-manage/{user_id}/quota 保存每日/每月 Token 上限与访问封禁
 - GET /user-manage/orders          订单列表
 """
+
 import logging
 from typing import Literal
 
@@ -16,9 +17,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config.database import get_db
 from app.services import user_manage_service, user_quota_service
-from app.utils.response import ResponseFactory
 from app.utils.admin_auth import require_admin_user, require_permission
 from app.utils.rbac import Perm
+from app.utils.response import ResponseFactory
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,7 @@ router = APIRouter(dependencies=[Depends(require_admin_user)])
 
 class RechargePointsBody(BaseModel):
     """手动充值/扣减积分请求体（points 正数为充值、负数为扣减）"""
+
     user_id: str = Field(..., min_length=1, max_length=64, description="用户ID")
     points: int = Field(..., ge=-10_000_000, le=10_000_000, description="积分变动量（正充负扣）")
     remark: str | None = Field(default=None, max_length=255, description="备注")
@@ -34,6 +36,7 @@ class RechargePointsBody(BaseModel):
 
 class ResetCallCountBody(BaseModel):
     """重置今日调用次数请求体"""
+
     user_id: str = Field(..., min_length=1, max_length=64, description="用户ID")
     remark: str | None = Field(default=None, max_length=255, description="备注（仅日志留痕）")
 
@@ -43,10 +46,9 @@ class QuotaPolicyBody(BaseModel):
 
     限额与状态均为必填，避免客户端漏传字段时静默清空限额或解除封禁。
     """
-    daily_token_limit: int | None = Field(..., ge=0, le=9_000_000_000_000_000,
-                                         description="每日Token上限；null=不限")
-    monthly_token_limit: int | None = Field(..., ge=0, le=9_000_000_000_000_000,
-                                           description="每月Token上限；null=不限")
+
+    daily_token_limit: int | None = Field(..., ge=0, le=9_000_000_000_000_000, description="每日Token上限；null=不限")
+    monthly_token_limit: int | None = Field(..., ge=0, le=9_000_000_000_000_000, description="每月Token上限；null=不限")
     access_status: Literal["active", "blocked"] = Field(..., description="访问状态")
     remark: str | None = Field(default=None, max_length=255, description="备注")
 
@@ -64,10 +66,7 @@ def _quota_payload(user_id: str, policy, usage, exists: bool) -> dict:
         "todayTokens": usage.today_tokens,
         "monthCalls": usage.month_calls,
         "monthTokens": usage.month_tokens,
-        "updatedAt": (
-            policy.updated_at.isoformat()
-            if policy is not None and policy.updated_at else None
-        ),
+        "updatedAt": (policy.updated_at.isoformat() if policy is not None and policy.updated_at else None),
     }
 
 
@@ -109,10 +108,7 @@ async def list_users(
     usage_map = await user_quota_service.get_usage_snapshot_map(db, user_ids)
     policy_map = await user_quota_service.get_quota_policy_map(db, user_ids)
 
-    data = [
-        _user_row(u, usage_map.get(u.user_id), policy_map.get(u.user_id))
-        for u in users
-    ]
+    data = [_user_row(u, usage_map.get(u.user_id), policy_map.get(u.user_id)) for u in users]
     return ResponseFactory.ok(data={"list": data, "total": total}, message="查询成功")
 
 
@@ -123,21 +119,22 @@ async def recharge_points(
 ):
     """管理员手动充值/扣减积分（创建一笔 paid 订单 + 更新余额）"""
     try:
-        result = await user_manage_service.grant_points(
-            db, body.user_id, body.points, body.remark
-        )
+        result = await user_manage_service.grant_points(db, body.user_id, body.points, body.remark)
     except ValueError as e:
         return ResponseFactory.bad_request(message=str(e))
     if result is None:
         return ResponseFactory.bad_request(message="用户不存在")
 
     order, user = result
-    return ResponseFactory.ok(data={
-        "orderNo": order.order_no,
-        "userId": user.user_id,
-        "points": body.points,
-        "pointBalance": int(user.point_balance or 0),
-    }, message="充值成功" if body.points > 0 else "扣减成功")
+    return ResponseFactory.ok(
+        data={
+            "orderNo": order.order_no,
+            "userId": user.user_id,
+            "points": body.points,
+            "pointBalance": int(user.point_balance or 0),
+        },
+        message="充值成功" if body.points > 0 else "扣减成功",
+    )
 
 
 @router.post("/reset-call-count", dependencies=[Depends(require_permission(Perm.USERS_WRITE))])
@@ -154,12 +151,15 @@ async def reset_call_count(
     if updated is None:
         return ResponseFactory.bad_request(message="用户不存在")
     snapshot = await user_quota_service.get_user_usage_snapshot(db, body.user_id)
-    return ResponseFactory.ok(data={
-        "userId": body.user_id,
-        "updatedRows": updated,
-        "todayUsed": snapshot.today_calls,
-        "todayTokens": snapshot.today_tokens,
-    }, message="已重置今日调用次数")
+    return ResponseFactory.ok(
+        data={
+            "userId": body.user_id,
+            "updatedRows": updated,
+            "todayUsed": snapshot.today_calls,
+            "todayTokens": snapshot.today_tokens,
+        },
+        message="已重置今日调用次数",
+    )
 
 
 @router.get("/{user_id}/quota", dependencies=[Depends(require_permission(Perm.USERS_READ))])

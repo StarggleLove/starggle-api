@@ -19,12 +19,13 @@ JWT 由登录接口 /api/v1/auth/login 签发，或复用 StarggleCom 已登录�
 角色在每次请求时按当前配置重新解析，JWT 里的 ``role`` 仅供展示，不作为
 权限依据。
 """
+
 import json
 import logging
 import os
 
-from fastapi import HTTPException, Request, Depends
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi import Depends, HTTPException, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 
 from app.utils.rbac import (
@@ -43,15 +44,12 @@ logger = logging.getLogger(__name__)
 SECRET_KEY = os.getenv("JWT_SECRET_KEY", "stargglechat_jwt_secret_2026")
 if not os.getenv("JWT_SECRET_KEY"):
     logger.critical(
-        "未设置 JWT_SECRET_KEY，正在使用代码内默认密钥！"
-        "生产环境任何用户可伪造 token，请立即通过环境变量注入随机密钥。"
+        "未设置 JWT_SECRET_KEY，正在使用代码内默认密钥！生产环境任何用户可伪造 token，请立即通过环境变量注入随机密钥。"
     )
 ALGORITHM = "HS256"
 
 # 管理员白名单（逗号分隔的 user_id）。为空时拒绝所有管理请求（fail-closed）。
-ADMIN_USER_IDS = {
-    uid.strip() for uid in os.getenv("ADMIN_USER_IDS", "").split(",") if uid.strip()
-}
+ADMIN_USER_IDS = {uid.strip() for uid in os.getenv("ADMIN_USER_IDS", "").split(",") if uid.strip()}
 if not ADMIN_USER_IDS:
     logger.critical(
         "未设置 ADMIN_USER_IDS，管理端接口将拒绝所有登录用户（fail-closed）！"
@@ -88,7 +86,9 @@ def build_role_maps(raw: str) -> tuple[dict[str, Role], dict[str, Role]]:
         role = parse_role(role_raw) if role_raw is not None else None
         if role is None:
             logger.error(
-                "ADMIN_ROLES 中 %r 的角色 %r 无效，按只读角色处理", account, role_raw,
+                "ADMIN_ROLES 中 %r 的角色 %r 无效，按只读角色处理",
+                account,
+                role_raw,
             )
             role = Role.VIEWER
 
@@ -109,7 +109,8 @@ def _log_effective_roles() -> None:
         role = ROLE_BY_USER_ID.get(uid, DEFAULT_ADMIN_ROLE)
         logger.info(
             "管理台账号 user_id=%s 角色=%s",
-            uid, ROLE_LABELS.get(role, role.value),
+            uid,
+            ROLE_LABELS.get(role, role.value),
         )
     for uid in ROLE_BY_USER_ID:
         if uid not in ADMIN_USER_IDS:

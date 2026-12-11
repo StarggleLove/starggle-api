@@ -1,4 +1,5 @@
 """项目与 API Token Pydantic 校验模型"""
+
 from datetime import datetime
 
 from pydantic import BaseModel, Field, field_validator
@@ -6,6 +7,7 @@ from pydantic import BaseModel, Field, field_validator
 
 class ProjectCreate(BaseModel):
     """新建项目"""
+
     project_name: str = Field(..., min_length=1, max_length=128, description="项目/团队名称")
     status: str = Field(default="active", pattern=r"^(active|disabled)$", description="状态")
     daily_call_limit: int | None = Field(default=None, ge=0, description="每日调用次数上限；null=不限")
@@ -30,6 +32,7 @@ class ProjectCreate(BaseModel):
 
 class ProjectUpdate(BaseModel):
     """更新项目（只更新传入字段；显式传 null 表示清空限额）"""
+
     project_name: str | None = Field(default=None, min_length=1, max_length=128)
     status: str | None = Field(default=None, pattern=r"^(active|disabled)$")
     daily_call_limit: int | None = Field(default=None, ge=0)
@@ -56,9 +59,12 @@ class ProjectUpdate(BaseModel):
 
 class TokenCreate(BaseModel):
     """新建项目 Token"""
+
     name: str = Field(..., min_length=1, max_length=128, description="Token 名称，如 web-prod")
     allowed_models: list[str] | None = Field(
-        default=None, max_length=50, description="允许的模型，支持 fnmatch 通配；null=不限",
+        default=None,
+        max_length=50,
+        description="允许的模型，支持 fnmatch 通配；null=不限",
     )
     expires_at: datetime | None = Field(default=None, description="过期时间；null=不过期")
     remarks: str | None = Field(default=None, description="备注")
@@ -82,6 +88,7 @@ class TokenCreate(BaseModel):
 
 class TokenRotate(BaseModel):
     """轮换 Token（可选更新名称/过期时间，不传则沿用原值）"""
+
     name: str | None = Field(default=None, min_length=1, max_length=128)
     expires_at: datetime | None = Field(default=None, description="新的过期时间；null=沿用原值")
     remarks: str | None = None

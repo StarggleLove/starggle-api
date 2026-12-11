@@ -1,21 +1,22 @@
 """模型管理 业务逻辑层"""
+
 import logging
 import time
 from datetime import datetime
 
-from sqlalchemy import select, update, func
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.model_manage_info import ModelManageInfo
-from app.schemas.model_manage import ModelManageCreate, ModelManageUpdate, ModelManageQuery
+from app.schemas.model_manage import ModelManageCreate, ModelManageQuery, ModelManageUpdate
 from app.utils.SnowflakeIDGenerator import snowflake_id_generator
 
 logger = logging.getLogger(__name__)
 
 
 async def get_model_list(
-        db: AsyncSession,
-        query: ModelManageQuery | None = None,
+    db: AsyncSession,
+    query: ModelManageQuery | None = None,
 ) -> list[ModelManageInfo]:
     """获取模型列表，支持多条件筛选"""
     stmt = select(ModelManageInfo)
@@ -52,8 +53,8 @@ async def get_model_by_id(db: AsyncSession, model_id: str) -> ModelManageInfo | 
 
 
 async def _resolve_provider_config(
-        db: AsyncSession,
-        provider_id: str,
+    db: AsyncSession,
+    provider_id: str,
 ) -> tuple[str, str, str]:
     """按提供商回填 (com_name, com_url, api_key)；提供商不存在时抛 ValueError"""
     from app.services import llm_provider_service
@@ -120,11 +121,7 @@ async def update_model(db: AsyncSession, model_id: str, data: ModelManageUpdate)
         update_data["api_key"] = api_key
 
     update_data["updated_at"] = datetime.now()
-    stmt = (
-        update(ModelManageInfo)
-        .where(ModelManageInfo.ai_model_id == model_id)
-        .values(**update_data)
-    )
+    stmt = update(ModelManageInfo).where(ModelManageInfo.ai_model_id == model_id).values(**update_data)
     result = await db.execute(stmt)
     await db.commit()
 

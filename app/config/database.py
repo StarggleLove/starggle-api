@@ -30,10 +30,10 @@ print(f" 数据库 URL: mysql+aiomysql://{MYSQL_USER}:***@{MYSQL_HOST}:{MYSQL_PO
 # ==================== 数据库引擎配置 ====================
 engine = create_async_engine(
     DATABASE_URL,
-    echo=False,                     # SQL 日志由应用层 logging 控制
+    echo=False,  # SQL 日志由应用层 logging 控制
     pool_size=10,
     max_overflow=20,
-    pool_pre_ping=False,            # aiomysql 不兼容 pool_pre_ping，使用 pool_recycle 兜底
+    pool_pre_ping=False,  # aiomysql 不兼容 pool_pre_ping，使用 pool_recycle 兜底
     pool_recycle=3600,
 )
 
@@ -52,6 +52,7 @@ async def get_db():
 
 
 # ==================== 数据库初始化 ====================
+
 
 def _split_sql_statements(sql_script: str) -> list[str]:
     """将 SQL 脚本按分号拆分为独立语句，过滤空行和注释"""
@@ -75,20 +76,22 @@ async def init_database():
     """应用启动时初始化数据库：建表 + 执行 SQL 脚本 + 迁移"""
     try:
         # 1. ORM 模型建表
+        from app.models.channel_health_info import ChannelHealthInfo  # noqa: F401
+        from app.models.cluster_routing_config import ClusterRoutingConfig  # noqa: F401
+        from app.models.generation_billing import GenerationBilling  # noqa: F401
         from app.models.llm_provider_info import LlmProviderInfo  # noqa: F401
         from app.models.model_manage_info import ModelManageInfo  # noqa: F401
         from app.models.order_info import OrderInfo  # noqa: F401
-        from app.models.user_daily_quota import UserDailyQuota  # noqa: F401
-        from app.models.user_info import UserInfo  # noqa: F401
-        from app.models.user_quota_policy import UserQuotaPolicy  # noqa: F401
-        from app.models.user_token_info import UserTokenInfo  # noqa: F401
+
         # 项目 Token / 配额 / 渠道健康
         from app.models.project_info import ProjectInfo  # noqa: F401
         from app.models.project_token_info import ProjectTokenInfo  # noqa: F401
         from app.models.project_usage_daily import ProjectUsageDaily  # noqa: F401
-        from app.models.channel_health_info import ChannelHealthInfo  # noqa: F401
-        from app.models.cluster_routing_config import ClusterRoutingConfig  # noqa: F401
-        from app.models.generation_billing import GenerationBilling  # noqa: F401
+        from app.models.user_daily_quota import UserDailyQuota  # noqa: F401
+        from app.models.user_info import UserInfo  # noqa: F401
+        from app.models.user_quota_policy import UserQuotaPolicy  # noqa: F401
+        from app.models.user_token_info import UserTokenInfo  # noqa: F401
+
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
         print(" ORM 表结构检查完成")
@@ -97,7 +100,7 @@ async def init_database():
         if not SQL_SCHEMA_FILE.exists():
             print(f" SQL 文件不存在，跳过: {SQL_SCHEMA_FILE}")
         else:
-            with open(SQL_SCHEMA_FILE, "r", encoding="utf-8") as f:
+            with open(SQL_SCHEMA_FILE, encoding="utf-8") as f:
                 sql_script = f.read()
 
             statements = _split_sql_statements(sql_script)
@@ -129,6 +132,7 @@ async def init_database():
     except Exception as e:
         print(f" 数据库初始化失败: {e}")
         import traceback
+
         traceback.print_exc()
         return False
 
@@ -216,5 +220,6 @@ async def check_database_connection():
     except Exception as e:
         print(f" 数据库连接失败: {e}")
         import traceback
+
         traceback.print_exc()
         return False

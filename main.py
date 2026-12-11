@@ -1,4 +1,5 @@
 """LLM Gateway - 多厂商大模型统一接入网关"""
+
 import logging
 import os
 import re
@@ -16,8 +17,8 @@ from fastapi.staticfiles import StaticFiles
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
-from app.api.v1.api import api_router  # noqa: E402
-from app.api.v1.controller import call_manage_controller  # noqa: E402
+from app.api.v1.api import api_router
+from app.api.v1.controller import call_manage_controller
 
 logger = logging.getLogger()  # root logger — 让所有模块的日志都能输出
 logger.setLevel(logging.INFO)
@@ -32,14 +33,16 @@ for lib in ("httpx", "httpcore", "urllib3"):
 
 # 与 call_manage_controller 同口径：完整报文日志默认开启，GATEWAY_LOG_BODY=0 关闭；
 # GATEWAY_DEBUG 保留为兼容别名
-LOG_BODY = os.environ.get("GATEWAY_LOG_BODY", "1").strip().lower() not in ("0", "false", "no", "off") \
-    or os.environ.get("GATEWAY_DEBUG", "").strip().lower() in ("1", "true", "yes", "on")
+LOG_BODY = os.environ.get("GATEWAY_LOG_BODY", "1").strip().lower() not in ("0", "false", "no", "off") or os.environ.get(
+    "GATEWAY_DEBUG", ""
+).strip().lower() in ("1", "true", "yes", "on")
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     # 启动时：初始化数据库
     from app.config.database import init_database
+
     db_ok = await init_database()
     if not db_ok:
         logger.warning("数据库初始化未完全成功，部分功能可能不可用")
@@ -48,6 +51,7 @@ async def lifespan(_app: FastAPI):
     yield
     # 关闭时：清理资源
     from app.config.database import engine
+
     await engine.dispose()
     logger.info("数据库连接池已释放")
 
@@ -79,9 +83,7 @@ class RequestIdMiddleware:
         async def send_with_request_id(message):
             if message["type"] == "http.response.start":
                 headers = message.setdefault("headers", [])
-                headers[:] = [
-                    (k, v) for k, v in headers if k.lower() != b"x-request-id"
-                ]
+                headers[:] = [(k, v) for k, v in headers if k.lower() != b"x-request-id"]
                 headers.append((b"x-request-id", request_id.encode("latin-1")))
             await send(message)
 

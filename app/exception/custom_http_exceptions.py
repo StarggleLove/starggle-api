@@ -1,17 +1,18 @@
+from typing import Any
+
 from fastapi import HTTPException
-from typing import Any, Optional
 
 
 class CustomHTTPException(HTTPException):
     """自定义HTTP异常，兼容Java响应格式"""
 
     def __init__(
-            self,
-            status_code: int = 500,
-            detail: str = None,
-            headers: Optional[dict] = None,
-            code: int = None,
-            data: Any = None
+        self,
+        status_code: int = 500,
+        detail: str = None,
+        headers: dict | None = None,
+        code: int = None,
+        data: Any = None,
     ):
         # 如果没有指定code，使用status_code
         if code is None:

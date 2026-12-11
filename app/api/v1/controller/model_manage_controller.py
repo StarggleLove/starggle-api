@@ -1,4 +1,5 @@
 """模型管理 控制器"""
+
 import logging
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -6,18 +7,18 @@ from pathlib import Path
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config.database import get_db
-from app.schemas.llm_provider import ProviderCreate, ProviderUpdate
-from app.schemas.model_manage import ModelManageCreate, ModelManageUpdate, ModelManageQuery
-from app.services import llm_provider_service, model_manage_service, usage_manage_service
-from app.utils.response import ResponseFactory
-from app.utils.admin_auth import require_admin_user, require_permission
-from app.utils.rbac import AdminIdentity, Perm, has_permission
+from app.api.v1.controller.call_manage_controller import FetchModelsBody as FetchModelsRequest
 from app.api.v1.controller.call_manage_controller import (
     _fetch_models_from_upstream,
     _validate_url,
-    FetchModelsBody as FetchModelsRequest,
 )
+from app.config.database import get_db
+from app.schemas.llm_provider import ProviderCreate, ProviderUpdate
+from app.schemas.model_manage import ModelManageCreate, ModelManageQuery, ModelManageUpdate
+from app.services import llm_provider_service, model_manage_service, usage_manage_service
+from app.utils.admin_auth import require_admin_user, require_permission
+from app.utils.rbac import AdminIdentity, Perm, has_permission
+from app.utils.response import ResponseFactory
 
 logger = logging.getLogger(__name__)
 
@@ -32,17 +33,19 @@ def _read_companies() -> list[dict]:
     companies = []
     if not _companlist_path.exists():
         return companies
-    with open(_companlist_path, "r", encoding="utf-8") as f:
+    with open(_companlist_path, encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if line and not line.startswith("#"):
                 parts = line.split(",", 2)
                 if len(parts) >= 2:
-                    companies.append({
-                        "domain": parts[0].strip(),
-                        "name": parts[1].strip(),
-                        "notes": parts[2].strip() if len(parts) > 2 else "",
-                    })
+                    companies.append(
+                        {
+                            "domain": parts[0].strip(),
+                            "name": parts[1].strip(),
+                            "notes": parts[2].strip() if len(parts) > 2 else "",
+                        }
+                    )
     return companies
 
 
@@ -125,10 +128,7 @@ def _provider_row(provider, model_count: int, reveal_secret: bool) -> dict:
 
 def _model_payload(model, reveal_secret: bool) -> dict:
     """模型字典序列化，未授权角色不返回上游密钥"""
-    data = {
-        column.name: getattr(model, column.name)
-        for column in model.__table__.columns
-    }
+    data = {column.name: getattr(model, column.name) for column in model.__table__.columns}
     data["api_key_set"] = bool(data.get("api_key"))
     if not reveal_secret:
         data["api_key"] = ""
@@ -137,9 +137,9 @@ def _model_payload(model, reveal_secret: bool) -> dict:
 
 @router.get("/providers", dependencies=[Depends(require_permission(Perm.PROVIDERS_READ))])
 async def list_providers(
-        keyword: str = "",
-        db: AsyncSession = Depends(get_db),
-        identity: AdminIdentity = Depends(require_admin_user),
+    keyword: str = "",
+    db: AsyncSession = Depends(get_db),
+    identity: AdminIdentity = Depends(require_admin_user),
 ):
     """提供商列表（含关联模型数量）"""
     providers = await llm_provider_service.list_providers(db, keyword)
@@ -151,9 +151,9 @@ async def list_providers(
 
 @router.get("/providers/{provider_id}", dependencies=[Depends(require_permission(Perm.PROVIDERS_READ))])
 async def get_provider(
-        provider_id: str,
-        db: AsyncSession = Depends(get_db),
-        identity: AdminIdentity = Depends(require_admin_user),
+    provider_id: str,
+    db: AsyncSession = Depends(get_db),
+    identity: AdminIdentity = Depends(require_admin_user),
 ):
     """提供商详情"""
     provider = await llm_provider_service.get_provider_by_id(db, provider_id)
@@ -168,9 +168,9 @@ async def get_provider(
 
 @router.post("/providers", dependencies=[Depends(require_permission(Perm.PROVIDERS_WRITE))])
 async def create_provider(
-        data: ProviderCreate,
-        db: AsyncSession = Depends(get_db),
-        identity: AdminIdentity = Depends(require_admin_user),
+    data: ProviderCreate,
+    db: AsyncSession = Depends(get_db),
+    identity: AdminIdentity = Depends(require_admin_user),
 ):
     """新增提供商"""
     try:
@@ -178,16 +178,17 @@ async def create_provider(
     except ValueError as e:
         return ResponseFactory.bad_request(message=str(e))
     return ResponseFactory.created(
-        data=_provider_row(provider, 0, _reveal_secret(identity)), message="新增成功",
+        data=_provider_row(provider, 0, _reveal_secret(identity)),
+        message="新增成功",
     )
 
 
 @router.put("/providers/{provider_id}", dependencies=[Depends(require_permission(Perm.PROVIDERS_WRITE))])
 async def update_provider(
-        provider_id: str,
-        data: ProviderUpdate,
-        db: AsyncSession = Depends(get_db),
-        identity: AdminIdentity = Depends(require_admin_user),
+    provider_id: str,
+    data: ProviderUpdate,
+    db: AsyncSession = Depends(get_db),
+    identity: AdminIdentity = Depends(require_admin_user),
 ):
     """更新提供商（名称/地址/密钥级联同步到关联模型）"""
     try:
@@ -225,21 +226,27 @@ async def usage_overview(days: int = 7, db: AsyncSession = Depends(get_db)):
 
 @router.get("/calls", dependencies=[Depends(require_permission(Perm.CALLS_READ))])
 async def list_call_records(
-        page: int = 1,
-        page_size: int = 20,
-        project_id: str = "",
-        user_id: str = "",
-        model: str = "",
-        purpose: str = "",
-        start_date: str = "",
-        end_date: str = "",
-        db: AsyncSession = Depends(get_db),
+    page: int = 1,
+    page_size: int = 20,
+    project_id: str = "",
+    user_id: str = "",
+    model: str = "",
+    purpose: str = "",
+    start_date: str = "",
+    end_date: str = "",
+    db: AsyncSession = Depends(get_db),
 ):
     """调用记录分页列表"""
     records, total = await usage_manage_service.list_call_records(
-        db, page=page, page_size=page_size, project_id=project_id,
-        user_id=user_id, model=model,
-        purpose=purpose, start_date=start_date, end_date=end_date,
+        db,
+        page=page,
+        page_size=page_size,
+        project_id=project_id,
+        user_id=user_id,
+        model=model,
+        purpose=purpose,
+        start_date=start_date,
+        end_date=end_date,
     )
     return ResponseFactory.ok(data={"list": records, "total": total}, message="查询成功")
 
@@ -249,9 +256,9 @@ async def list_call_records(
 
 @router.get("/list", dependencies=[Depends(require_permission(Perm.MODELS_READ))])
 async def list_models(
-        query: ModelManageQuery = Depends(),
-        db: AsyncSession = Depends(get_db),
-        identity: AdminIdentity = Depends(require_admin_user),
+    query: ModelManageQuery = Depends(),
+    db: AsyncSession = Depends(get_db),
+    identity: AdminIdentity = Depends(require_admin_user),
 ):
     """获取模型列表（支持多条件筛选）"""
     models = await model_manage_service.get_model_list(db, query)
@@ -265,9 +272,9 @@ async def list_models(
 
 @router.get("/{model_id}", dependencies=[Depends(require_permission(Perm.MODELS_READ))])
 async def get_model(
-        model_id: str,
-        db: AsyncSession = Depends(get_db),
-        identity: AdminIdentity = Depends(require_admin_user),
+    model_id: str,
+    db: AsyncSession = Depends(get_db),
+    identity: AdminIdentity = Depends(require_admin_user),
 ):
     """根据 ID 获取模型详情"""
     model = await model_manage_service.get_model_by_id(db, model_id)
@@ -278,9 +285,9 @@ async def get_model(
 
 @router.post("/", dependencies=[Depends(require_permission(Perm.MODELS_WRITE))])
 async def create_model(
-        data: ModelManageCreate,
-        db: AsyncSession = Depends(get_db),
-        identity: AdminIdentity = Depends(require_admin_user),
+    data: ModelManageCreate,
+    db: AsyncSession = Depends(get_db),
+    identity: AdminIdentity = Depends(require_admin_user),
 ):
     """新增模型（通过 provider_id 关联提供商并回填地址/密钥）"""
     try:
@@ -288,16 +295,17 @@ async def create_model(
     except ValueError as e:
         return ResponseFactory.bad_request(message=str(e))
     return ResponseFactory.created(
-        data=_model_payload(model, _reveal_secret(identity)), message="新增成功",
+        data=_model_payload(model, _reveal_secret(identity)),
+        message="新增成功",
     )
 
 
 @router.put("/{model_id}", dependencies=[Depends(require_permission(Perm.MODELS_WRITE))])
 async def update_model(
-        model_id: str,
-        data: ModelManageUpdate,
-        db: AsyncSession = Depends(get_db),
-        identity: AdminIdentity = Depends(require_admin_user),
+    model_id: str,
+    data: ModelManageUpdate,
+    db: AsyncSession = Depends(get_db),
+    identity: AdminIdentity = Depends(require_admin_user),
 ):
     """更新模型（部分更新）—— 服务层为单一真实来源，不存在则返回 404"""
     try:
@@ -307,7 +315,8 @@ async def update_model(
     if not model:
         return ResponseFactory.not_found(message="模型不存在")
     return ResponseFactory.ok(
-        data=_model_payload(model, _reveal_secret(identity)), message="更新成功",
+        data=_model_payload(model, _reveal_secret(identity)),
+        message="更新成功",
     )
 
 

@@ -1,14 +1,15 @@
 """管理端登录接口（复用 StarggleCom 用户表与 JWT 密钥）"""
+
 import logging
 from datetime import datetime, timedelta
 from typing import Any
 
+import bcrypt
 from fastapi import APIRouter, Depends
+from jose import jwt
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from jose import jwt
-import bcrypt
 
 from app.config.database import get_db
 from app.utils.admin_auth import (
@@ -72,9 +73,7 @@ async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)) -> dict[
     identity = resolve_identity(user.user_id, user.email, user.user_name)
     if identity is None:
         logger.warning("非管理员账号尝试登录管理台: user_id=%s", user.user_id)
-        return ResponseFactory.ok(
-            data={"success": False, "message": "该账号无管理台访问权限"}
-        )
+        return ResponseFactory.ok(data={"success": False, "message": "该账号无管理台访问权限"})
 
     # 签发 JWT（payload 格式与 StarggleCom 一致；role 仅供展示，不参与鉴权）
     now = datetime.utcnow()

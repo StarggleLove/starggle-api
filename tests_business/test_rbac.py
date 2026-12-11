@@ -1,4 +1,5 @@
 """管理角色 / 权限矩阵 / 接口鉴权测试"""
+
 import json
 import unittest
 from unittest.mock import patch
@@ -6,10 +7,9 @@ from unittest.mock import patch
 import bcrypt
 from jose import jwt
 
-from tests_business.base import BusinessGatewayTestCase, seed_user
-from app.schemas.project_manage import ProjectCreate
 from app.schemas.llm_provider import ProviderCreate
 from app.schemas.model_manage import ModelManageCreate
+from app.schemas.project_manage import ProjectCreate
 from app.services import (
     llm_provider_service,
     model_manage_service,
@@ -19,11 +19,13 @@ from app.utils import admin_auth
 from app.utils.admin_auth import ALGORITHM, SECRET_KEY, require_admin_user
 from app.utils.rbac import Perm, Role, has_permission, permissions_for
 from main import app
+from tests_business.base import BusinessGatewayTestCase, seed_user
 
 
 def _hash_password(password: str) -> str:
     return bcrypt.hashpw(
-        password.encode("utf-8"), bcrypt.gensalt(rounds=4),
+        password.encode("utf-8"),
+        bcrypt.gensalt(rounds=4),
     ).decode("utf-8")
 
 
@@ -33,9 +35,14 @@ class PermissionMatrixTest(unittest.TestCase):
     def test_admin_has_every_permission(self):
         perms = permissions_for(Role.ADMIN)
         for permission in (
-            Perm.PROVIDERS_DELETE, Perm.MODELS_WRITE, Perm.PROJECTS_WRITE,
-            Perm.TOKENS_WRITE, Perm.USERS_READ, Perm.USERS_WRITE,
-            Perm.HEALTH_WRITE, Perm.SECRETS_READ,
+            Perm.PROVIDERS_DELETE,
+            Perm.MODELS_WRITE,
+            Perm.PROJECTS_WRITE,
+            Perm.TOKENS_WRITE,
+            Perm.USERS_READ,
+            Perm.USERS_WRITE,
+            Perm.HEALTH_WRITE,
+            Perm.SECRETS_READ,
         ):
             self.assertIn(permission, perms)
 
@@ -64,12 +71,16 @@ class PermissionMatrixTest(unittest.TestCase):
         self.assertNotIn(Perm.USERS_READ, perms)
 
     def test_build_role_maps(self):
-        by_user, by_email = admin_auth.build_role_maps(json.dumps({
-            "u1": "admin",
-            "ops@example.com": "Operator",
-            "u2": {"role": "developer"},
-            "u3": {"role": "divine"},
-        }))
+        by_user, by_email = admin_auth.build_role_maps(
+            json.dumps(
+                {
+                    "u1": "admin",
+                    "ops@example.com": "Operator",
+                    "u2": {"role": "developer"},
+                    "u3": {"role": "divine"},
+                }
+            )
+        )
         self.assertEqual(by_user["u1"], Role.ADMIN)
         self.assertEqual(by_user["u2"], Role.DEVELOPER)
         self.assertEqual(by_user["u3"], Role.VIEWER)  # 非法角色按最小权限
@@ -86,9 +97,17 @@ class PermissionMatrixTest(unittest.TestCase):
 class RbacApiTest(BusinessGatewayTestCase):
     """管理端接口按角色放行 / 拒绝"""
 
-    WHITELIST = frozenset({
-        "u-admin", "u-op", "u-dev", "u-view", "u-mail", "u-legacy", "u-cn",
-    })
+    WHITELIST = frozenset(
+        {
+            "u-admin",
+            "u-op",
+            "u-dev",
+            "u-view",
+            "u-mail",
+            "u-legacy",
+            "u-cn",
+        }
+    )
 
     async def asyncSetUp(self):
         await super().asyncSetUp()
@@ -97,16 +116,24 @@ class RbacApiTest(BusinessGatewayTestCase):
 
         self._patches = [
             patch.object(admin_auth, "ADMIN_USER_IDS", self.WHITELIST),
-            patch.object(admin_auth, "ROLE_BY_USER_ID", {
-                "u-admin": Role.ADMIN,
-                "u-op": Role.OPERATOR,
-                "u-dev": Role.DEVELOPER,
-                "u-view": Role.VIEWER,
-                "u-cn": Role.VIEWER,
-            }),
-            patch.object(admin_auth, "ROLE_BY_EMAIL", {
-                "mail@example.com": Role.OPERATOR,
-            }),
+            patch.object(
+                admin_auth,
+                "ROLE_BY_USER_ID",
+                {
+                    "u-admin": Role.ADMIN,
+                    "u-op": Role.OPERATOR,
+                    "u-dev": Role.DEVELOPER,
+                    "u-view": Role.VIEWER,
+                    "u-cn": Role.VIEWER,
+                },
+            ),
+            patch.object(
+                admin_auth,
+                "ROLE_BY_EMAIL",
+                {
+                    "mail@example.com": Role.OPERATOR,
+                },
+            ),
         ]
         for p in self._patches:
             p.start()
@@ -122,12 +149,16 @@ class RbacApiTest(BusinessGatewayTestCase):
             ("u-cn", "密码123", None),
         ):
             await seed_user(
-                self.Session, uid, password=_hash_password(pwd), email=email,
+                self.Session,
+                uid,
+                password=_hash_password(pwd),
+                email=email,
             )
 
         async with self.Session() as db:
             project = await project_manage_service.create_project(
-                db, ProjectCreate(project_name="rbac-project"),
+                db,
+                ProjectCreate(project_name="rbac-project"),
             )
             self.project_id = project.project_id
             provider = await llm_provider_service.create_provider(
@@ -170,7 +201,8 @@ class RbacApiTest(BusinessGatewayTestCase):
 
     async def _login(self, email: str, password: str) -> dict:
         resp = await self.client.post(
-            "/api/v1/auth/login", json={"email": email, "password": password},
+            "/api/v1/auth/login",
+            json={"email": email, "password": password},
         )
         self.assertEqual(resp.status_code, 200)
         return resp.json()["data"]
@@ -285,7 +317,8 @@ class RbacApiTest(BusinessGatewayTestCase):
         provider_id = resp.json()["data"]["providerId"]
 
         resp = await self.client.delete(
-            f"/api/v1/model-manage/providers/{provider_id}", headers=headers,
+            f"/api/v1/model-manage/providers/{provider_id}",
+            headers=headers,
         )
         self.assertEqual(resp.status_code, 403)
 
@@ -331,13 +364,15 @@ class RbacApiTest(BusinessGatewayTestCase):
         # developer / viewer 连用户列表都不可读
         for uid in ("u-dev", "u-view"):
             resp = await self.client.get(
-                "/api/v1/user-manage/list", headers=self._headers(uid),
+                "/api/v1/user-manage/list",
+                headers=self._headers(uid),
             )
             self.assertEqual(resp.status_code, 403)
 
     async def test_upstream_api_key_hidden_from_read_only_roles(self):
         resp = await self.client.get(
-            "/api/v1/model-manage/providers", headers=self._headers("u-dev"),
+            "/api/v1/model-manage/providers",
+            headers=self._headers("u-dev"),
         )
         provider = resp.json()["data"]["list"][0]
         self.assertEqual(provider["apiKey"], "")
@@ -352,7 +387,8 @@ class RbacApiTest(BusinessGatewayTestCase):
         self.assertTrue(resp.json()["data"]["apiKeySet"])
 
         resp = await self.client.get(
-            "/api/v1/model-manage/providers", headers=self._headers("u-admin"),
+            "/api/v1/model-manage/providers",
+            headers=self._headers("u-admin"),
         )
         provider = resp.json()["data"]["list"][0]
         self.assertEqual(provider["apiKey"], "sk-upstream-secret")
@@ -365,12 +401,14 @@ class RbacApiTest(BusinessGatewayTestCase):
         self.assertTrue(model["apiKeySet"])
 
         resp = await self.client.get(
-            f"/api/v1/model-manage/{self.model_id}", headers=headers,
+            f"/api/v1/model-manage/{self.model_id}",
+            headers=headers,
         )
         self.assertEqual(resp.json()["data"]["apiKey"], "")
 
         resp = await self.client.get(
-            "/api/v1/model-manage/list", headers=self._headers("u-admin"),
+            "/api/v1/model-manage/list",
+            headers=self._headers("u-admin"),
         )
         model = resp.json()["data"]["list"][0]
         self.assertEqual(model["apiKey"], "sk-upstream-secret")

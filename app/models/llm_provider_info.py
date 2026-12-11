@@ -5,7 +5,9 @@
 提供商更新时由 llm_provider_service 级联刷新关联模型的冗余字段，
 保证调用链路（call_manage_controller）读取 model_manage_info 的既有逻辑不变。
 """
-from sqlalchemy import Column, String, Text, TIMESTAMP, func
+
+from sqlalchemy import TIMESTAMP, Column, String, Text, func
+
 from app.config.database import Base
 
 
@@ -18,5 +20,6 @@ class LlmProviderInfo(Base):
     api_key = Column(String(512), nullable=False, comment="API Key")
     remarks = Column(Text, comment="备注")
     created_at = Column(TIMESTAMP, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(TIMESTAMP, server_default=func.current_timestamp(),
-                        onupdate=func.current_timestamp(), comment="更新时间")
+    updated_at = Column(
+        TIMESTAMP, server_default=func.current_timestamp(), onupdate=func.current_timestamp(), comment="更新时间"
+    )

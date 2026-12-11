@@ -1,9 +1,6 @@
 # app/utils/exception_utils.py
-import traceback
 import logging
-import sys
-import os
-from typing import Optional, List
+import traceback
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
@@ -26,7 +23,7 @@ def format_traceback_for_ide(exc: Exception) -> str:
     tb_frames = traceback.extract_tb(exc_tb)
 
     if not tb_frames:
-        return f"{exc_type}: {str(exc)}"
+        return f"{exc_type}: {exc!s}"
 
     lines = []
 
@@ -34,7 +31,7 @@ def format_traceback_for_ide(exc: Exception) -> str:
     last_frame = tb_frames[-1]
     # 格式化为：文件名:行号:函数名
     # 这是PyCharm/VSCode都能识别的格式
-    location = f"  File \"{last_frame.filename}\", line {last_frame.lineno}, in {last_frame.name}"
+    location = f'  File "{last_frame.filename}", line {last_frame.lineno}, in {last_frame.name}'
     lines.append(location)
 
     # 显示具体代码行（如果存在）
@@ -42,14 +39,14 @@ def format_traceback_for_ide(exc: Exception) -> str:
         lines.append(f"    {last_frame.line.strip()}")
 
     # 添加异常类型和消息
-    lines.append(f"{exc_type}: {str(exc)}")
+    lines.append(f"{exc_type}: {exc!s}")
 
     # 添加调用栈（前5层，从最近到最远）
     if len(tb_frames) > 1:
         lines.append("\nCall stack (最近调用在前):")
         # 取最近的几个调用帧（不包括已经显示的最后一个）
         for i, frame in enumerate(reversed(tb_frames[-6:-1])):
-            lines.append(f"  [{i + 1}] File \"{frame.filename}\", line {frame.lineno}, in {frame.name}")
+            lines.append(f'  [{i + 1}] File "{frame.filename}", line {frame.lineno}, in {frame.name}')
             if frame.line:
                 lines.append(f"      {frame.line.strip()}")
 
@@ -79,28 +76,25 @@ def get_exception_summary(exc: Exception) -> dict:
         tb_frames = traceback.extract_tb(exc_tb)
         if tb_frames:
             last_frame = tb_frames[-1]
-            summary.update({
-                "file": last_frame.filename,
-                "line": last_frame.lineno,
-                "function": last_frame.name,
-                "code_snippet": last_frame.line if last_frame.line else None,
-                "stack_depth": len(tb_frames),
-            })
+            summary.update(
+                {
+                    "file": last_frame.filename,
+                    "line": last_frame.lineno,
+                    "function": last_frame.name,
+                    "code_snippet": last_frame.line if last_frame.line else None,
+                    "stack_depth": len(tb_frames),
+                }
+            )
 
     return summary
 
+
 def printError(exc: Exception):
-    log_exception_with_clickable_trace(
-        exc,
-        context="",
-        level=logging.ERROR
-    )
+    log_exception_with_clickable_trace(exc, context="", level=logging.ERROR)
+
 
 def log_exception_with_clickable_trace(
-        exc: Exception,
-        context: str = "",
-        logger_instance: Optional[logging.Logger] = None,
-        level: int = logging.ERROR
+    exc: Exception, context: str = "", logger_instance: logging.Logger | None = None, level: int = logging.ERROR
 ):
     """
     记录异常信息，包含可点击的跟踪信息
@@ -130,7 +124,7 @@ def log_exception_with_clickable_trace(
 
     # 记录详细位置信息（可点击格式）
     log.log(level, f"位置: {summary.get('file', '未知文件')}:{summary.get('line', '未知行号')}")
-    if summary.get('code_snippet'):
+    if summary.get("code_snippet"):
         log.log(level, f"代码: {summary['code_snippet']}")
 
     # 记录完整的可点击跟踪信息
@@ -141,17 +135,13 @@ def log_exception_with_clickable_trace(
         full_traceback = traceback.format_exception(type(exc), exc, exc.__traceback__)
         log.debug("完整异常堆栈:")
         for line in full_traceback:
-            for subline in line.split('\n'):
+            for subline in line.split("\n"):
                 if subline.strip():
                     log.debug(subline)
 
 
 def log_function_error(
-        func,
-        exc: Exception,
-        args: tuple = None,
-        kwargs: dict = None,
-        logger_instance: Optional[logging.Logger] = None
+    func, exc: Exception, args: tuple = None, kwargs: dict = None, logger_instance: logging.Logger | None = None
 ):
     """
     记录函数执行时的异常信息
@@ -166,15 +156,15 @@ def log_function_error(
     log = logger_instance if logger_instance else logger
 
     # 获取函数名和位置信息
-    func_name = func.__name__ if hasattr(func, '__name__') else str(func)
-    func_module = func.__module__ if hasattr(func, '__module__') else "未知模块"
+    func_name = func.__name__ if hasattr(func, "__name__") else str(func)
+    func_module = func.__module__ if hasattr(func, "__module__") else "未知模块"
 
     # 格式化参数信息
     args_str = ""
     if args:
         args_str = ", ".join([repr(arg) for arg in args])
     if kwargs:
-        kwargs_str = ", ".join([f"{k}={repr(v)}" for k, v in kwargs.items()])
+        kwargs_str = ", ".join([f"{k}={v!r}" for k, v in kwargs.items()])
         if args_str:
             args_str = f"{args_str}, {kwargs_str}"
         else:
@@ -189,7 +179,7 @@ class ExceptionContext:
     异常上下文管理器，用于捕获代码块中的异常
     """
 
-    def __init__(self, context: str = "", re_raise: bool = True, logger_instance: Optional[logging.Logger] = None):
+    def __init__(self, context: str = "", re_raise: bool = True, logger_instance: logging.Logger | None = None):
         self.context = context
         self.re_raise = re_raise
         self.logger = logger_instance if logger_instance else logger
@@ -211,7 +201,7 @@ class ExceptionContext:
 
 
 # 使用示例装饰器
-def log_exceptions(logger_instance: Optional[logging.Logger] = None, re_raise: bool = True):
+def log_exceptions(logger_instance: logging.Logger | None = None, re_raise: bool = True):
     """
     异常日志装饰器
 
@@ -237,9 +227,10 @@ def log_exceptions(logger_instance: Optional[logging.Logger] = None, re_raise: b
                 if re_raise:
                     raise
 
-        if hasattr(func, '__code__') and hasattr(func.__code__, 'co_flags'):
+        if hasattr(func, "__code__") and hasattr(func.__code__, "co_flags"):
             # 检查是否是异步函数
             import inspect
+
             if inspect.iscoroutinefunction(func):
                 return async_wrapper
         return sync_wrapper

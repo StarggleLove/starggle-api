@@ -1,5 +1,7 @@
 """模型管理信息 ORM 模型"""
-from sqlalchemy import BigInteger, Column, DateTime, Float, Integer, Numeric, String, Text, TIMESTAMP, func
+
+from sqlalchemy import TIMESTAMP, BigInteger, Column, DateTime, Float, Integer, Numeric, String, Text, func
+
 from app.config.database import Base
 
 
@@ -20,8 +22,9 @@ class ModelManageInfo(Base):
     is_stream = Column(String(1), default="1", comment="流式：1是0否")
     # 集群类型：async1..async9（对应管理页「集群1..集群9」）。
     # 同一集群内的启用模型按轮询调度；原 is_base 字段已废弃并在迁移中删除。
-    async_type = Column(String(8), nullable=False, server_default="async1", index=True,
-                        comment="集群类型：async1..async9")
+    async_type = Column(
+        String(8), nullable=False, server_default="async1", index=True, comment="集群类型：async1..async9"
+    )
     # 模型级请求参数覆盖：非 NULL 时覆盖客户端请求体同名参数，NULL 表示沿用客户端值。
     # temperature 与 top_p 为互斥采样参数（同时配置时仅 temperature 生效）。
     temperature = Column(Float, nullable=True, comment="覆盖请求体temperature；NULL=不覆盖")
@@ -39,6 +42,7 @@ class ModelManageInfo(Base):
     # 列表按 batch_no DESC, created_at ASC 排序，使副本始终紧跟源模型。
     batch_no = Column(BigInteger, nullable=True, index=True, comment="排序批次号：同批次模型相邻展示")
     created_at = Column(TIMESTAMP, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(TIMESTAMP, server_default=func.current_timestamp(),
-                        onupdate=func.current_timestamp(), comment="更新时间")
+    updated_at = Column(
+        TIMESTAMP, server_default=func.current_timestamp(), onupdate=func.current_timestamp(), comment="更新时间"
+    )
     remarks = Column(Text, comment="备注")
