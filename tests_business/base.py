@@ -1,10 +1,15 @@
 """business-sync 集成测试基类：独立 SQLite + 依赖覆盖，不连接 MySQL."""
 
+import os
 import unittest
 from pathlib import Path
 
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+# 必须先于任何 app/main 导入注入：聊天页测试依赖网关令牌校验关闭。
+# setdefault 保证开发者本地 .env 的显式配置仍然生效（load_dotenv 不覆盖已存在变量）。
+os.environ.setdefault("GATEWAY_TOKEN_REQUIRED", "0")
 
 from app.config.database import Base, get_db
 from app.models.channel_health_info import ChannelHealthInfo
@@ -24,6 +29,7 @@ from app.utils.rbac import AdminIdentity, Role
 from main import app
 
 TEST_DB = Path(__file__).resolve().parent.parent / "data" / "business_unittest.db"
+TEST_DB.parent.mkdir(parents=True, exist_ok=True)  # data/ 不入库，干净检出时需自建
 
 TABLES = [
     ModelManageInfo.__table__,

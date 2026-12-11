@@ -1,9 +1,5 @@
 """业务分支：内置聊天页与 /v1/models 测试."""
 
-import os
-
-os.environ["GATEWAY_TOKEN_REQUIRED"] = "0"
-
 from app.models.model_manage_info import ModelManageInfo
 from app.schemas.project_manage import ProjectCreate, TokenCreate
 from app.services import project_manage_service

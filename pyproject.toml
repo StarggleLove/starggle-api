@@ -75,7 +75,7 @@ omit = [
 
 [tool.coverage.report]
 show_missing = true
-fail_under = 0 # 基线待全量格式化后测定，随后逐步上调（ratchet）
+fail_under = 45 # 基线 47%（2026-12 测定）减 2 个百分点预留波动；新增测试后逐步上调（ratchet）
 exclude_also = [
     "if TYPE_CHECKING:",
     "raise NotImplementedError",
