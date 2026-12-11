@@ -21,6 +21,14 @@ data/
 nginx_migration_backup/
 *.sqlite3
 
+# 质量工具缓存与产物
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
 # OS
 .DS_Store
 Thumbs.db

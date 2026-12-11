@@ -1,0 +1,111 @@
+# 工具链配置中枢：ruff（lint + format）、pytest、coverage、mypy。
+# 本项目以 `python main.py` 运行，不作为包发布，故无 [project] 表。
+
+# ---- Ruff: lint + format ----
+[tool.ruff]
+# 120 列：中文注释/文档串不会被 format 拆行，88 列会留下数百行 E501 手工改不动；
+# 后续可作为 ratchet 逐步收紧。
+line-length = 120
+target-version = "py311"
+extend-exclude = [
+    "propmt.py",          # 提示词常量模块（被 call_manage_controller 导入，需保持可导入但不参与检查）
+    "propmt_fix.py",
+    "static",
+    "templates",
+    "temp",
+    "data",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle 错误（含 E501 行长、E722 裸 except）
+    "F",   # pyflakes（F401 未用导入、F811 重复定义）
+    "W",   # pycodestyle 警告
+    "I",   # isort 导入排序
+    "UP",  # pyupgrade（typing.Dict -> dict、Optional -> X | None）
+    "B",   # flake8-bugbear（可变默认值等真实 bug 类）
+    "SIM", # flake8-simplify
+    "C4",  # flake8-comprehensions
+    "RUF", # ruff 自带规则（RUF100 未使用 noqa 等）
+]
+ignore = [
+    # 中文注释使用全角标点（，（）等），会被误判为 ambiguous unicode
+    "RUF001", "RUF002", "RUF003",
+]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI 依赖注入在默认参数中调用是合法模式，避免每个端点签名报 B008
+extend-immutable-calls = [
+    "fastapi.Depends",
+    "fastapi.Query",
+    "fastapi.Header",
+    "fastapi.Path",
+    "fastapi.Body",
+    "fastapi.Form",
+    "fastapi.File",
+    "fastapi.Cookie",
+    "fastapi.Security",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"main.py" = ["E402"]          # load_dotenv 必须先于 app 导入
+"tests_business/*" = ["E402"] # 测试需在导入前注入环境变量
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+
+# ---- pytest ----
+[tool.pytest.ini_options]
+testpaths = ["tests_business"]
+pythonpath = ["."] # tests_business/base.py 通过 `from main import app` 导入根目录入口
+addopts = "--cov=app --cov-report=term-missing --cov-report=xml"
+# 单测调试可跳过覆盖率：pytest --no-cov
+
+# ---- Coverage ----
+[tool.coverage.run]
+source = ["app"]
+branch = true
+omit = [
+    # init_database() 与 SQL 迁移仅在 MySQL lifespan 下执行，SQLite 测试不触发，
+    # 计入会钉死门禁；导入期行为已由其余模块覆盖
+    "app/config/database.py",
+]
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 0 # 基线待全量格式化后测定，随后逐步上调（ratchet）
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]
+
+# ---- mypy（宽松配置，CI 阻塞）----
+[tool.mypy]
+python_version = "3.11"
+files = ["app"]            # 检查整个包：新增模块自动纳入，文件清单会腐化
+follow_imports = "silent"  # 跟随导入做类型流分析，但被跟随模块的错误不计入报告
+ignore_missing_imports = true # aiomysql / python-jose / bcrypt 无类型存根
+check_untyped_defs = true  # 对未注解函数体也做检查，不强制补全注解
+disallow_untyped_defs = false
+warn_redundant_casts = true
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+# 经典式 SQLAlchemy 2.0 声明模型：mypy 将 Column 属性推断为 Column[T]，
+# 对 model.field 的常规读写会大量误报，仅对模型层关闭这些错误码
+module = "app.models.*"
+disable_error_code = [
+    "assignment",
+    "attr-defined",
+    "operator",
+    "index",
+    "arg-type",
+    "union-attr",
+    "call-arg",
+]
+
+[[tool.mypy.overrides]]
+module = ["propmt", "propmt_fix"]
+ignore_errors = true

@@ -1,0 +1,20 @@
+# 统一换行符：索引与工作区均按 LF 处理，避免 Windows autocrlf 与
+# ruff format / pre-commit 互相产生 phantom diff
+* text=auto
+*.py text eol=lf
+*.md text eol=lf
+*.toml text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.txt text eol=lf
+*.html text eol=lf
+*.sh text eol=lf
+*.cfg text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.db binary

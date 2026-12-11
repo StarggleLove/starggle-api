@@ -1,3 +1,11 @@
 -r requirements.txt
 # business-sync 集成测试使用独立 SQLite，不影响 MySQL
 aiosqlite>=0.19.0
+
+# ---- 质量工具（版本锁定，CI 与本地一致；升级时同步 .pre-commit-config.yaml 的 rev）----
+pytest==9.2.*
+pytest-cov==7.1.*
+ruff==0.17.*
+mypy==2.4.*
+pre-commit==4.7.*
+conventional-pre-commit==4.5.*
