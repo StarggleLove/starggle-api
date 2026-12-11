@@ -279,7 +279,7 @@ async def create_project(db: AsyncSession, data) -> ProjectInfo:
         await db.refresh(project)
     except IntegrityError:
         await db.rollback()
-        raise ValueError("项目名称已存在")
+        raise ValueError("项目名称已存在") from None
     return project
 
 
@@ -308,7 +308,7 @@ async def update_project(db: AsyncSession, project_id: str, data) -> ProjectInfo
         await db.refresh(project)
     except IntegrityError:
         await db.rollback()
-        raise ValueError("项目名称已存在")
+        raise ValueError("项目名称已存在") from None
     return project
 
 
@@ -350,7 +350,7 @@ async def create_token(
         await db.refresh(token)
     except IntegrityError:
         await db.rollback()
-        raise ValueError("同一项目下已存在同名 Token")
+        raise ValueError("同一项目下已存在同名 Token") from None
     return token, raw
 
 
@@ -418,7 +418,7 @@ async def rotate_token(
         await db.refresh(token)
     except IntegrityError:
         await db.rollback()
-        raise ValueError("同一项目下已存在同名 Token")
+        raise ValueError("同一项目下已存在同名 Token") from None
     return token, raw
 
 

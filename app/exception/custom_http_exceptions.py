@@ -9,9 +9,9 @@ class CustomHTTPException(HTTPException):
     def __init__(
         self,
         status_code: int = 500,
-        detail: str = None,
+        detail: str | None = None,
         headers: dict | None = None,
-        code: int = None,
+        code: int | None = None,
         data: Any = None,
     ):
         # 如果没有指定code，使用status_code
@@ -47,7 +47,7 @@ class CustomHTTPException(HTTPException):
 
 # 预定义的常用异常
 class BadRequestException(CustomHTTPException):
-    def __init__(self, detail: str = None, code: int = 400, data: Any = None):
+    def __init__(self, detail: str | None = None, code: int = 400, data: Any = None):
         super().__init__(status_code=400, detail=detail, code=code, data=data)
 
 
@@ -67,7 +67,7 @@ class NotFoundException(CustomHTTPException):
 
 
 class ValidationException(CustomHTTPException):
-    def __init__(self, detail: str = "参数验证失败", errors: list = None, code: int = 422):
+    def __init__(self, detail: str = "参数验证失败", errors: list | None = None, code: int = 422):
         data = {"errors": errors} if errors else None
         super().__init__(status_code=422, detail=detail, code=code, data=data)
 

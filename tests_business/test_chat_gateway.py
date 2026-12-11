@@ -50,7 +50,7 @@ async def _prepare(session_factory):
             db,
             ProjectCreate(project_name="business-chat-test"),
         )
-        token, raw = await project_manage_service.create_token(
+        _, raw = await project_manage_service.create_token(
             db,
             project.project_id,
             TokenCreate(name="prod"),

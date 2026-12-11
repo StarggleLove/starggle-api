@@ -114,10 +114,7 @@ def log_exception_with_clickable_trace(
     summary = get_exception_summary(exc)
 
     # 构建日志消息
-    if context:
-        log_message = f"[{context}] 发生异常"
-    else:
-        log_message = "发生异常"
+    log_message = f"[{context}] 发生异常" if context else "发生异常"
 
     # 记录摘要信息
     log.log(level, f"{log_message}: {summary['exception_type']} - {summary['exception_message']}")
@@ -141,7 +138,11 @@ def log_exception_with_clickable_trace(
 
 
 def log_function_error(
-    func, exc: Exception, args: tuple = None, kwargs: dict = None, logger_instance: logging.Logger | None = None
+    func,
+    exc: Exception,
+    args: tuple | None = None,
+    kwargs: dict | None = None,
+    logger_instance: logging.Logger | None = None,
 ):
     """
     记录函数执行时的异常信息
@@ -165,10 +166,7 @@ def log_function_error(
         args_str = ", ".join([repr(arg) for arg in args])
     if kwargs:
         kwargs_str = ", ".join([f"{k}={v!r}" for k, v in kwargs.items()])
-        if args_str:
-            args_str = f"{args_str}, {kwargs_str}"
-        else:
-            args_str = kwargs_str
+        args_str = f"{args_str}, {kwargs_str}" if args_str else kwargs_str
 
     context = f"函数 {func_module}.{func_name}({args_str})"
     log_exception_with_clickable_trace(exc, context, log)
@@ -193,10 +191,8 @@ class ExceptionContext:
             self.exception = exc_val
             log_exception_with_clickable_trace(exc_val, self.context, self.logger)
 
-            if self.re_raise:
-                return False  # 重新抛出异常
-            else:
-                return True  # 不重新抛出异常
+            # re_raise 为假时不重抛（返回 True 吞掉异常），为真时返回 False 让 with 重新抛出
+            return not self.re_raise
         return True
 
 

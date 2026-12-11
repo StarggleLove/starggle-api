@@ -141,23 +141,32 @@ async def run_migrations():
     """执行数据库迁移，为已有表补充字段（幂等，重复执行自动跳过）"""
     migrations = [
         # 大模型提供商：模型关联 llm_provider_info（地址/密钥统一配置，模型表保留冗余副本供调用链路直读）
-        "ALTER TABLE model_manage_info ADD COLUMN provider_id VARCHAR(64) NULL COMMENT '提供商ID（指向 llm_provider_info）'",
+        "ALTER TABLE model_manage_info ADD COLUMN provider_id "
+        "VARCHAR(64) NULL COMMENT '提供商ID（指向 llm_provider_info）'",
         "ALTER TABLE model_manage_info ADD INDEX idx_model_provider_id (provider_id)",
         # 集群类型：原 is_base 两池语义迁移为 async1/async2，迁移后删除旧字段
-        "ALTER TABLE model_manage_info ADD COLUMN async_type VARCHAR(8) NOT NULL DEFAULT 'async1' COMMENT '集群类型：async1..async9'",
+        "ALTER TABLE model_manage_info ADD COLUMN async_type "
+        "VARCHAR(8) NOT NULL DEFAULT 'async1' COMMENT '集群类型：async1..async9'",
         "UPDATE model_manage_info SET async_type = 'async2' WHERE is_base = '1'",
         "ALTER TABLE model_manage_info DROP COLUMN is_base",
         "ALTER TABLE model_manage_info ADD INDEX idx_model_async_type (async_type)",
         # 模型级请求参数（NULL=沿用客户端值）
-        "ALTER TABLE model_manage_info ADD COLUMN temperature FLOAT NULL COMMENT '覆盖请求体temperature；NULL=不覆盖（沿用客户端值）'",
-        "ALTER TABLE model_manage_info ADD COLUMN top_p FLOAT NULL COMMENT '覆盖请求体top_p；NULL=不覆盖（与temperature互斥）'",
-        "ALTER TABLE model_manage_info ADD COLUMN top_k INT NULL COMMENT '覆盖请求体top_k；NULL=不覆盖（部分厂商不支持）'",
-        "ALTER TABLE model_manage_info ADD COLUMN max_tokens INT NULL COMMENT '覆盖请求体max_tokens；NULL=不覆盖（沿用客户端值）'",
+        "ALTER TABLE model_manage_info ADD COLUMN temperature "
+        "FLOAT NULL COMMENT '覆盖请求体temperature；NULL=不覆盖（沿用客户端值）'",
+        "ALTER TABLE model_manage_info ADD COLUMN top_p "
+        "FLOAT NULL COMMENT '覆盖请求体top_p；NULL=不覆盖（与temperature互斥）'",
+        "ALTER TABLE model_manage_info ADD COLUMN top_k "
+        "INT NULL COMMENT '覆盖请求体top_k；NULL=不覆盖（部分厂商不支持）'",
+        "ALTER TABLE model_manage_info ADD COLUMN max_tokens "
+        "INT NULL COMMENT '覆盖请求体max_tokens；NULL=不覆盖（沿用客户端值）'",
         # 思考模式语义：0跟随请求/1强制开启/2强制关闭
-        "ALTER TABLE model_manage_info MODIFY COLUMN is_think VARCHAR(1) NULL DEFAULT '0' COMMENT '思考模式：0跟随请求，1强制开启，2强制关闭'",
+        "ALTER TABLE model_manage_info MODIFY COLUMN is_think "
+        "VARCHAR(1) NULL DEFAULT '0' COMMENT '思考模式：0跟随请求，1强制开启，2强制关闭'",
         # 计费单价（每 1M token）与价格来源
-        "ALTER TABLE model_manage_info ADD COLUMN input_price_per_1m DECIMAL(18,6) NULL COMMENT '输入单价（每 1M token）'",
-        "ALTER TABLE model_manage_info ADD COLUMN output_price_per_1m DECIMAL(18,6) NULL COMMENT '输出单价（每 1M token）'",
+        "ALTER TABLE model_manage_info ADD COLUMN input_price_per_1m "
+        "DECIMAL(18,6) NULL COMMENT '输入单价（每 1M token）'",
+        "ALTER TABLE model_manage_info ADD COLUMN output_price_per_1m "
+        "DECIMAL(18,6) NULL COMMENT '输出单价（每 1M token）'",
         "ALTER TABLE model_manage_info ADD COLUMN price_currency VARCHAR(8) NOT NULL DEFAULT 'USD' COMMENT '价格币种'",
         "ALTER TABLE model_manage_info ADD COLUMN price_source VARCHAR(16) NULL COMMENT '价格来源：manual/provider'",
         "ALTER TABLE model_manage_info ADD COLUMN price_updated_at DATETIME NULL COMMENT '价格更新时间'",
@@ -166,9 +175,11 @@ async def run_migrations():
         "ALTER TABLE model_manage_info ADD INDEX idx_model_batch_no (batch_no)",
         "UPDATE model_manage_info SET batch_no = UNIX_TIMESTAMP(created_at) WHERE batch_no IS NULL",
         # 用量归属与成本快照
-        "ALTER TABLE user_token_info ADD COLUMN feature_code VARCHAR(64) NOT NULL DEFAULT 'uncategorized' COMMENT '功能码（用量分组统计用）'",
+        "ALTER TABLE user_token_info ADD COLUMN feature_code "
+        "VARCHAR(64) NOT NULL DEFAULT 'uncategorized' COMMENT '功能码（用量分组统计用）'",
         "ALTER TABLE user_token_info ADD INDEX idx_user_token_feature_code (feature_code)",
-        "ALTER TABLE user_token_info ADD COLUMN estimated_cost DECIMAL(18,8) NULL COMMENT '本次调用成本（估算或上游返回）'",
+        "ALTER TABLE user_token_info ADD COLUMN estimated_cost "
+        "DECIMAL(18,8) NULL COMMENT '本次调用成本（估算或上游返回）'",
         "ALTER TABLE user_token_info ADD COLUMN cost_currency VARCHAR(8) NULL COMMENT '成本币种'",
         "ALTER TABLE user_token_info ADD COLUMN cost_source VARCHAR(16) NULL COMMENT '成本来源：estimate/provider'",
         "ALTER TABLE user_token_info ADD COLUMN project_id VARCHAR(64) NULL COMMENT '项目ID'",
@@ -181,9 +192,11 @@ async def run_migrations():
         "ALTER TABLE user_token_info ADD INDEX idx_user_token_request_id (request_id)",
         "ALTER TABLE user_token_info ADD COLUMN retry_count INT NOT NULL DEFAULT 0 COMMENT '网关内部重试次数'",
         # 用户级配额：每日 Token 计数（历史行默认 0，仅统计上线后的新用量）
-        "ALTER TABLE user_daily_quota ADD COLUMN total_tokens BIGINT NOT NULL DEFAULT 0 COMMENT '当日token总数（配额口径）'",
+        "ALTER TABLE user_daily_quota ADD COLUMN total_tokens "
+        "BIGINT NOT NULL DEFAULT 0 COMMENT '当日token总数（配额口径）'",
         # 钻石计费：同一次生成的所有 LLM 调用共用 generation_id（按生成聚合结算）
-        "ALTER TABLE user_token_info ADD COLUMN generation_id VARCHAR(64) NULL COMMENT '生成ID（同一次AI生成的多次调用聚合口径）'",
+        "ALTER TABLE user_token_info ADD COLUMN generation_id "
+        "VARCHAR(64) NULL COMMENT '生成ID（同一次AI生成的多次调用聚合口径）'",
         "ALTER TABLE user_token_info ADD INDEX idx_user_token_generation_id (generation_id)",
         # 积分制：积分余额（共享表，列由本系统负责迁移，重复执行自动跳过）
         "ALTER TABLE user_info ADD COLUMN point_balance INT NOT NULL DEFAULT 0 COMMENT '积分余额（余额即会员等级）'",
@@ -191,7 +204,8 @@ async def run_migrations():
         "ALTER TABLE user_info ADD COLUMN membership_expire_at DATETIME NULL COMMENT '会员到期时间（免费档为空）'",
         "ALTER TABLE user_info ADD COLUMN subscription_id VARCHAR(128) NULL COMMENT '支付渠道订阅ID（Creem 用）'",
         "ALTER TABLE user_info ADD COLUMN plan_id VARCHAR(64) NULL COMMENT '支付渠道套餐ID（Creem 用）'",
-        "ALTER TABLE user_info MODIFY COLUMN membership_level VARCHAR(32) NULL DEFAULT 'free' COMMENT '会员等级: free/plus/pro'",
+        "ALTER TABLE user_info MODIFY COLUMN membership_level "
+        "VARCHAR(32) NULL DEFAULT 'free' COMMENT '会员等级: free/plus/pro'",
         "UPDATE user_info SET membership_level = 'free' WHERE membership_level = '1'",
         "UPDATE user_info SET membership_level = 'plus' WHERE membership_level = '2'",
     ]

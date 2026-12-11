@@ -1,5 +1,6 @@
 import logging
 import traceback
+from typing import Any
 
 from fastapi import HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -13,7 +14,7 @@ logger = logging.getLogger(__name__)
 class BusinessException(Exception):
     """业务异常"""
 
-    def __init__(self, code: int = 500, message: str = "业务异常", data: any = None):
+    def __init__(self, code: int = 500, message: str = "业务异常", data: Any | None = None):
         self.code = code
         self.message = message
         self.data = data
@@ -22,7 +23,7 @@ class BusinessException(Exception):
 class ValidationException(Exception):
     """验证异常"""
 
-    def __init__(self, message: str = "参数验证失败", errors: list = None):
+    def __init__(self, message: str = "参数验证失败", errors: list | None = None):
         self.message = message
         self.errors = errors
 

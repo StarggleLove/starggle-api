@@ -41,7 +41,7 @@ class ModelManageCreate(BaseModel):
             try:
                 json.loads(v)
             except json.JSONDecodeError as e:
-                raise ValueError(f"extra_config 必须是有效的 JSON: {e}")
+                raise ValueError(f"extra_config 必须是有效的 JSON: {e}") from e
         return v
 
 
@@ -78,7 +78,7 @@ class ModelManageUpdate(BaseModel):
             try:
                 json.loads(v)
             except json.JSONDecodeError as e:
-                raise ValueError(f"extra_config 必须是有效的 JSON: {e}")
+                raise ValueError(f"extra_config 必须是有效的 JSON: {e}") from e
         return v
 
 

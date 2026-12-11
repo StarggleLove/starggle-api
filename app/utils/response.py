@@ -63,7 +63,7 @@ def dict_to_camel(data: Any) -> Any:
             else:
                 # 普通对象
                 return dict_to_camel(data.__dict__)
-        except:
+        except Exception:
             return str(data)
     elif hasattr(data, "model_dump"):
         # Pydantic 模型（直接调用）

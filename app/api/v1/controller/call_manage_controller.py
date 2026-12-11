@@ -5,6 +5,7 @@
 - POST /models — 从上游 API 获取可用模型列表
 """
 
+import contextlib
 import copy
 import json
 import logging
@@ -95,10 +96,8 @@ def _format_payload(payload: Any) -> str:
     if isinstance(payload, bytes):
         payload = payload.decode("utf-8", errors="replace")
     if isinstance(payload, str):
-        try:
+        with contextlib.suppress(json.JSONDecodeError, TypeError, ValueError):
             payload = json.loads(payload)
-        except (json.JSONDecodeError, TypeError, ValueError):
-            pass
     if isinstance(payload, str):
         text = payload
     else:
@@ -283,7 +282,8 @@ def _glm_thinking_plan(model_name: str, enabled: bool) -> tuple | None:
     两种出站格式共用同一套档位判断，各分支只负责把结果拼成自己的字段形态：
       · 智谱直连/聚合（非 OpenRouter url）：``thinking={type}`` + 顶层 ``reasoning_effort``
       · OpenRouter：嵌套 ``reasoning={enabled, effort}``
-    与客户端 CallModelStreamService._glm_thinking_plan 同口径（两仓共用契约，改动须同步，客户端仓需同步加 MiniMax-M3.1 判定）。
+    与客户端 CallModelStreamService._glm_thinking_plan 同口径（两仓共用契约，改动须同步，
+    客户端仓需同步加 MiniMax-M3.1 判定）。
     """
     text = (model_name or "").lower()
     if "glm" not in text and "minimax" not in text:
@@ -500,7 +500,8 @@ def _prepare_forward_plan(
         body["max_tokens"] = selected.max_tokens
     if any(v is not None for v in (selected.temperature, selected.top_p, selected.top_k, selected.max_tokens)):
         logger.info(
-            "POST /call-manage/chat/completions -> 模型级参数覆盖: model=%r temperature=%r top_p=%r top_k=%r max_tokens=%r",
+            "POST /call-manage/chat/completions -> 模型级参数覆盖: "
+            "model=%r temperature=%r top_p=%r top_k=%r max_tokens=%r",
             model_name,
             body.get("temperature"),
             body.get("top_p"),
@@ -541,7 +542,8 @@ def _prepare_forward_plan(
                 else:
                     thinking["type"] = "disabled"
                     logger.warning(
-                        "POST /call-manage/chat/completions -> max_tokens=%s 不足以容纳 Claude 思考最低预算(1024)，已关闭思考",
+                        "POST /call-manage/chat/completions -> "
+                        "max_tokens=%s 不足以容纳 Claude 思考最低预算(1024)，已关闭思考",
                         max_tokens,
                     )
 
@@ -1599,7 +1601,7 @@ async def chat_completions(
                             len(candidates),
                         )
                         continue
-                    raise HTTPException(status_code=502, detail=last_error)
+                    raise HTTPException(status_code=502, detail=last_error) from e
 
                 elapsed = (time.perf_counter() - attempt_start) * 1000
                 resp_text = resp.text
@@ -1751,7 +1753,7 @@ async def chat_completions(
             )
         except Exception:
             logger.exception("记录渠道失败状态失败")
-        raise HTTPException(status_code=502, detail=f"转发请求失败: {e!s}")
+        raise HTTPException(status_code=502, detail=f"转发请求失败: {e!s}") from e
 
 
 # ── 模型列表获取 ──
